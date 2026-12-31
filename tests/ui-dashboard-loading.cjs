@@ -29,7 +29,7 @@ const assert = require("node:assert/strict");
       revision: 1,
       esoNo: "ESO-" + String(i).padStart(3, "0"),
       reporterId: "u1",
-      createdAt: new Date(Date.now() - i * 60000).toISOString(),
+      createdAt: new Date().toISOString(),
       location: "Warehouse",
       plantId: "p1",
       plantName: "Plant A",
@@ -124,18 +124,18 @@ const assert = require("node:assert/strict");
       });
     });
     await page.goto(process.env.TEST_URL || "http://localhost:3250");
-    await page.locator(".dashboard-summary-grid").waitFor();
-    assert.equal(historyReads, 0, "no full history request during startup");
+    await page.locator(".activity-total").waitFor();
+    assert.equal(historyReads, 1, "single history request for the period chart");
     assert.equal(
-      await page.locator(".stat-card.blue strong").innerText(),
+      await page.locator(".activity-total strong").innerText(),
       "120",
     );
     assert.equal(
-      await page.locator(".stat-card.orange strong").innerText(),
+      await page.locator("[data-status=Open] strong").innerText(),
       "90",
     );
     assert.equal(
-      await page.locator(".stat-card.green strong").innerText(),
+      await page.locator("[data-status=Completed] strong").innerText(),
       "30",
     );
     assert.match(
@@ -144,7 +144,7 @@ const assert = require("node:assert/strict");
     );
     assert.match(await page.locator(".plant-closure-card").innerText(), /25%/);
     assert.equal(await page.locator(".reports-table tbody tr").count(), 10);
-    // Notifications can open a report outside the ten-row bootstrap, without full history.
+    // Notifications can open a report outside the ten-row bootstrap, using a detail request.
     await page
       .getByRole("button", { name: "Notifications", exact: true })
       .first()
@@ -154,7 +154,7 @@ const assert = require("node:assert/strict");
       .click();
     await page.locator(".eso-workspace").waitFor();
     assert.equal(singleReads, 1);
-    assert.equal(historyReads, 0);
+    assert.equal(historyReads, 1);
     await page
       .locator(".modal-backdrop")
       .filter({ has: page.locator(".eso-workspace") })
@@ -162,14 +162,15 @@ const assert = require("node:assert/strict");
       .first()
       .click();
     fail = true;
-    await page.locator(".stat-card.orange").click();
+    await page.getByRole("button", { name: "REFRESH", exact: true }).click();
     await page
       .locator(".form-error")
-      .filter({ hasText: "History unavailable" })
+      .filter({ hasText: "Could not load data" })
       .waitFor();
     assert.equal(await page.locator(".kpi-modal").count(), 0);
     fail = false;
     await page.getByRole("button", { name: "Retry", exact: true }).click();
+    await page.locator("[data-status=Open]").click();
     await page.locator(".kpi-modal").waitFor();
     assert.equal(await page.locator(".kpi-modal tbody tr").count(), 90);
     await page.locator(".kpi-modal .modal-head > button").click();
@@ -187,12 +188,10 @@ const assert = require("node:assert/strict");
     );
     await page.locator(".department-drilldown .modal-head > button").click();
     await page.getByRole("button", { name: "REFRESH", exact: true }).click();
-    await page.waitForFunction(
-      () =>
-        !document.querySelector(".dashboard-heading-actions button").disabled,
-    );
-    assert.equal(historyReads, readCount, "refresh does not prefetch history");
-    await page.locator(".stat-card.green").click();
+    await page.waitForFunction(() => !document.querySelector('[aria-label="REFRESH"]').disabled);
+    await page.locator(".activity-total").waitFor();
+    assert.equal(historyReads, readCount + 1, "refresh fetches current history once");
+    await page.locator("[data-status=Completed]").click();
     await page.locator(".kpi-modal").waitFor();
     assert.equal(await page.locator(".kpi-modal tbody tr").count(), 30);
     assert.equal(
@@ -213,7 +212,7 @@ const assert = require("node:assert/strict");
         () => document.documentElement.scrollWidth <= innerWidth + 1,
       ),
     );
-    assert.equal(bootstrapReads, 2);
+    assert.equal(bootstrapReads, 3);
     const previousReads = historyReads;
     user.role = "Employee";
     await page.setViewportSize({ width: 1440, height: 1000 });
@@ -222,12 +221,12 @@ const assert = require("node:assert/strict");
     assert.match(await page.locator(".employee-hero h2").innerText(), /120/);
     assert.equal(await page.locator(".reports-table tbody tr").count(), 5);
     assert.equal(historyReads, previousReads);
-    await page.locator(".employee-hero").click();
+    await page.locator(".personal-target").click();
     await page.locator(".kpi-modal").waitFor();
     assert.equal(await page.locator(".kpi-modal tbody tr").count(), 120);
     assert.deepEqual(errors, []);
     console.log(
-      "PASS: bounded startup, full counts, older notifications, lazy history/retry/cache invalidation, department drilldown, complete task list and mobile layout.",
+      "PASS: period chart, full counts, older notifications, history/retry/cache invalidation, department drilldown, complete task list and mobile layout.",
     );
   } finally {
     await browser.close();

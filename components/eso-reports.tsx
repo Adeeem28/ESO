@@ -6,7 +6,14 @@ import { X as ActionX } from "lucide-react";
 import { Eye as ActionEye } from "lucide-react";
 import { useState, useEffect } from "react";
 import { ChevronLeft, ChevronRight, RefreshCw } from "lucide-react";
-import { Search, Users, X, Star, MessageSquare } from "lucide-react";
+import {
+  SlidersHorizontal,
+  Search,
+  Users,
+  X,
+  Star,
+  MessageSquare,
+} from "lucide-react";
 import type { ESOReport, Location, User } from "@/types";
 import { ReportWorkspace } from "@/components/eso-workflow";
 import { localParts } from "@/lib/fiscal-year";
@@ -43,6 +50,24 @@ export function ReportsTable({
     [dateFrom, setDateFrom] = useState(""),
     [dateTo, setDateTo] = useState(""),
     [starsOnly, setStarsOnly] = useState(false);
+  const [filtersOpen, setFiltersOpen] = useState(false);
+  const filterCount =
+    [department, location, status, urg, category].filter((v) => v !== "All")
+      .length +
+    Number(!!dateFrom) +
+    Number(!!dateTo) +
+    Number(starsOnly);
+  const clearFilters = () => {
+    setDepartment("All");
+    setLocation("All");
+    setStatus("All");
+    setUrg("All");
+    setCategory("All");
+    setDateFrom("");
+    setDateTo("");
+    setStarsOnly(false);
+    setQ("");
+  };
   const departmentOptions = Array.from(
       new Set(users.map((u) => u.department).filter(Boolean)),
     ).sort((a, b) => a.localeCompare(b)),
@@ -144,30 +169,53 @@ export function ReportsTable({
   const visible = serverPaging ? remote.reports : localVisible;
   const total = serverPaging ? remote.total : visible.length;
   return (
-    <div className="panel">
+    <div className="panel report-results">
       <div className="panel-head">
         <h3>{title}</h3>
         <span>{total} records • priority first</span>
       </div>
       {adminFilters && (
-        <div className="filters report-filters">
+        <div
+          className={`filters report-filters ${filtersOpen ? "filters-expanded" : ""}`}
+        >
           <div className="search">
             <Search size={16} />
             <input
               value={q}
               onChange={(e) => setQ(e.target.value)}
+              type="search"
+              aria-label="Search ESO, employee, location…"
               placeholder="Search ESO, employee, location…"
             />
           </div>
-          <label className="filter-date" onClick={(event) => {
-            const input = event.currentTarget.querySelector("input");
-            if (!input) return;
-            if (typeof input.showPicker === "function") {
-              event.preventDefault();
-              input.focus();
-              try { input.showPicker(); } catch { /* Native input remains keyboard accessible. */ }
-            } else { input.focus(); }
-          }}>
+          <button
+            type="button"
+            className="filter-switch"
+            aria-label="Filters"
+            aria-expanded={filtersOpen}
+            onClick={() => setFiltersOpen((v) => !v)}
+          >
+            <SlidersHorizontal size={18} />
+            {filterCount > 0 && <b>{filterCount}</b>}
+          </button>
+          <label
+            className="filter-date"
+            onClick={(event) => {
+              const input = event.currentTarget.querySelector("input");
+              if (!input) return;
+              if (typeof input.showPicker === "function") {
+                event.preventDefault();
+                input.focus();
+                try {
+                  input.showPicker();
+                } catch {
+                  /* Native input remains keyboard accessible. */
+                }
+              } else {
+                input.focus();
+              }
+            }}
+          >
             <span>From</span>
             <input
               type="date"
@@ -176,15 +224,24 @@ export function ReportsTable({
               onChange={(e) => setDateFrom(e.target.value)}
             />
           </label>
-          <label className="filter-date" onClick={(event) => {
-            const input = event.currentTarget.querySelector("input");
-            if (!input) return;
-            if (typeof input.showPicker === "function") {
-              event.preventDefault();
-              input.focus();
-              try { input.showPicker(); } catch { /* Native input remains keyboard accessible. */ }
-            } else { input.focus(); }
-          }}>
+          <label
+            className="filter-date"
+            onClick={(event) => {
+              const input = event.currentTarget.querySelector("input");
+              if (!input) return;
+              if (typeof input.showPicker === "function") {
+                event.preventDefault();
+                input.focus();
+                try {
+                  input.showPicker();
+                } catch {
+                  /* Native input remains keyboard accessible. */
+                }
+              } else {
+                input.focus();
+              }
+            }}
+          >
             <span>To</span>
             <input
               type="date"
@@ -220,6 +277,7 @@ export function ReportsTable({
             <option value="Open">Open</option>
             <option value="In Progress">In Progress</option>
             <option value="Completed">Completed</option>
+            {serverPaging && <option value="Rejected">Rejected</option>}
           </select>
           <select value={urg} onChange={(e) => setUrg(e.target.value)}>
             <option value="All">All urgency</option>
@@ -249,9 +307,16 @@ export function ReportsTable({
               aria-hidden="true"
               fill={starsOnly ? "currentColor" : "none"}
             />{" "}
-            ESO Stars
           </button>
         </div>
+      )}
+      {adminFilters && (filterCount > 0 || q) && (
+        <button type="button" className="reset-filters" onClick={clearFilters}>
+          <X size={14} /> Reset filters
+        </button>
+      )}
+      {!busy && !error && total === 0 && (
+        <div className="empty">No reports found</div>
       )}
       {serverPaging && error && (
         <div className="form-error" role="alert">
@@ -267,6 +332,7 @@ export function ReportsTable({
       )}
       {serverPaging && busy && <p role="status">Loading reports…</p>}
       <div
+        hidden={!total}
         className={`table-wrap reports-table${mobileTable ? " reports-table-scroll" : ""}`}
         tabIndex={mobileTable ? 0 : undefined}
         aria-busy={serverPaging && busy}
@@ -293,7 +359,7 @@ export function ReportsTable({
               const u = users.find((x) => x.id === r.reporterId),
                 assigned = users.find((x) => x.id === r.assignedTo),
                 completedBy =
-                  r.status === "Completed"
+                  r.status === "Completed" && !r.goodObservation
                     ? r.resolvedByName ||
                       users.find((x) => x.id === r.resolvedBy)?.name ||
                       "Not recorded"
@@ -319,6 +385,11 @@ export function ReportsTable({
                       )}
                       {r.esoNo}
                     </b>
+                    {r.goodObservation && (
+                      <small className="observation-tag">
+                        Good observation
+                      </small>
+                    )}
                     {(r.starCount || 0) > 0 && (
                       <small className="star-count-cell">
                         {r.starCount} {r.starCount === 1 ? "STAR" : "STARS"}
@@ -344,9 +415,11 @@ export function ReportsTable({
                   </td>
                   <td data-label="Department">{u?.department || "—"}</td>
                   <td data-label="Date">
-                    {<LocalizedDate value={r.createdAt} format="date"/>}
+                    {<LocalizedDate value={r.createdAt} format="date" />}
                   </td>
-                  <td data-label="Location" data-no-translate>{r.location}</td>
+                  <td data-label="Location" data-no-translate>
+                    {r.location}
+                  </td>
                   <td data-label="Urgency">
                     <Badge text={r.urgency} />
                   </td>
@@ -377,7 +450,6 @@ export function ReportsTable({
       </div>
       {serverPaging && (
         <nav className="report-pagination" aria-label="Report pages">
-
           <button
             type="button"
             className="outline-btn"
@@ -435,8 +507,8 @@ export function ReportModal({
     assignedRole = m?.role || report.assignedToRole,
     resolverName = resolver?.name || report.resolvedByName,
     resolverRole = resolver?.role || report.resolvedByRole,
-    canStar = canViewAll(currentUser.role),
-    canAttribute = canAdmin(currentUser.role),
+    canStar = report.status !== "Rejected" && canViewAll(currentUser.role),
+    canAttribute = !report.goodObservation && canAdmin(currentUser.role),
     resolverOptions = users.filter(
       (x) => x.active && (!report.plantId || x.plantId === report.plantId),
     );
@@ -544,7 +616,12 @@ export function ReportModal({
                 <span>
                   Recognized as a valuable ESO
                   {report.starredByName ? ` by ${report.starredByName}` : ""}
-                  {report.starredAt && <> • <LocalizedDate value={report.starredAt}/></>}
+                  {report.starredAt && (
+                    <>
+                      {" "}
+                      • <LocalizedDate value={report.starredAt} />
+                    </>
+                  )}
                 </span>
               </div>
             </div>
@@ -564,11 +641,16 @@ export function ReportModal({
                       size={17}
                       fill={starredByMe ? "currentColor" : "none"}
                     />
-                    {starBusy
-                      ? "SAVING…"
-                      : starredByMe
-                        ? "REMOVE MY STAR"
-                        : <><span className="star-label-full">ADD ESO STAR</span><span className="star-label-compact">ADD ESO</span></>}
+                    {starBusy ? (
+                      "SAVING…"
+                    ) : starredByMe ? (
+                      "REMOVE MY STAR"
+                    ) : (
+                      <>
+                        <span className="star-label-full">ADD ESO STAR</span>
+                        <span className="star-label-compact">ADD ESO</span>
+                      </>
+                    )}
                   </button>
                   <button
                     className="reclassify-btn"
@@ -596,11 +678,11 @@ export function ReportModal({
           <div className="detail-grid">
             <Detail
               l="Reporter"
-              v={`${u?.name || ""} • ID ${u?.employeeId || ""}`}
+              v={u ? `${u.name} • ID ${u.employeeId}` : "—"}
             />
             <Detail
               l="Date & Time"
-              v={<LocalizedDate value={report.createdAt} format="dateTime"/>}
+              v={<LocalizedDate value={report.createdAt} format="dateTime" />}
             />
             <Detail l="Department" v={u?.department || "—"} />
             {report.plantName && <Detail l="Plant" v={report.plantName} />}
@@ -618,10 +700,20 @@ export function ReportModal({
             {report.dueAt && (
               <Detail
                 l="Due Date"
-                v={<><LocalizedDate value={report.dueAt}/>{report.overdue && <> • <span>{`OVERDUE ${report.overdueDays}d`}</span></>}</>}
+                v={
+                  <>
+                    <LocalizedDate value={report.dueAt} />
+                    {report.overdue && (
+                      <>
+                        {" "}
+                        • <span>{`OVERDUE ${report.overdueDays}d`}</span>
+                      </>
+                    )}
+                  </>
+                }
               />
             )}
-            {report.status === "Completed" && (
+            {report.status === "Completed" && !report.goodObservation && (
               <Detail
                 l="Resolved By"
                 v={
@@ -636,15 +728,28 @@ export function ReportModal({
             <div className="resolved-at-summary">
               <Detail
                 l="Resolved At"
-                v={<LocalizedDate value={report.completedAt} format="dateTime"/>}
+                v={
+                  <LocalizedDate value={report.completedAt} format="dateTime" />
+                }
               />
             </div>
           )}
-          <Block l="Problem Description" v={report.description} />
           <Block
-            l="Corrective Action"
-            v={report.correctiveAction || "No corrective action recorded yet."}
+            l={
+              report.goodObservation
+                ? "Good observation"
+                : "Problem Description"
+            }
+            v={report.description}
           />
+          {!report.goodObservation && report.status !== "Rejected" && (
+            <Block
+              l="Corrective Action"
+              v={
+                report.correctiveAction || "No corrective action recorded yet."
+              }
+            />
+          )}
           <ReportWorkspace
             users={users}
             report={report}
@@ -800,8 +905,3 @@ export function ReportModal({
     </div>
   );
 }
-
-
-
-
-

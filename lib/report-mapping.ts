@@ -2,7 +2,7 @@ interface AttachmentRow { file_name:string; attachment_type?:string|null; create
 interface TaskRow { assigned_to?:string|null; status:string; completed_by?:string|null; completed_at?:string|null; completion_note?:string|null; due_at?:string|null; assigned_at?:string|null; started_at?:string|null }
 export interface ReportRow {
  id:string; revision:number; location_id?:string|null; report_no:string; reporter_id:string; reported_at:string;
- plant_id?:string|null; category:string; urgency:string; description:string; status:string; completed_at?:string|null;
+ plant_id?:string|null; category:string; good_observation?:boolean; closed_at?:string|null; urgency:string; description:string; status:string; completed_at?:string|null;
  is_starred?:boolean; starred_by?:string|null; starred_at?:string|null;
  locations?:{name:string}|null; plants?:{name:string;code:string}|null;
  eso_attachments?:AttachmentRow[]|null; maintenance_tasks?:TaskRow[]|TaskRow|null;
@@ -50,10 +50,11 @@ export function mapReports(
       stars.some((s) => s.starred_by === me.id) ||
       (stars.length === 0 && Boolean(r.is_starred && r.starred_by === me.id));
     const dueTime = task?.due_at ? Date.parse(task.due_at) : NaN;
-    const overdue = r.status !== "completed" && r.status !== "closed" && task?.status !== "completed" && dueTime < now;
+    const overdue = r.status!=="rejected" && r.status !== "completed" && r.status !== "closed" && task?.status !== "completed" && dueTime < now;
     return {
       id: r.id,
       revision: r.revision,
+      goodObservation: Boolean(r.good_observation),
       locationId: r.location_id,
       esoNo: r.report_no,
       reporterId: r.reporter_id,
@@ -66,7 +67,7 @@ export function mapReports(
       description: r.description,
       imageName: reportAttachment?.file_name,
       completionImageName: completionAttachment?.file_name,
-      status:
+      status: r.status==="rejected"?"Rejected":
         r.status === "completed" || r.status === "closed"
           ? "Completed"
           : r.status === "in_progress" ||
@@ -101,7 +102,7 @@ export function mapReports(
       overdue,
       overdueDays: overdue ? Math.max(1, Math.ceil((now-dueTime)/86400000)) : 0,
       correctiveAction: task?.completion_note || ca?.action_text || undefined,
-      completedAt: r.completed_at || task?.completed_at,
+      completedAt: r.closed_at || r.completed_at || (task?.status==='completed'?task.completed_at:null),
       isStarred: starCount > 0,
       starCount,
       starredByMe,

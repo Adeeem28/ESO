@@ -4,30 +4,13 @@ import { useEffect, useRef, useState } from "react";
 import { Home, ClipboardList, Plus, MessageSquare, Settings, FileText, Download, Trophy, Database, Users, MapPin, Wrench, ChevronRight, LockKeyhole, X, type LucideIcon } from "lucide-react";
 import type { User } from "@/types";
 import type { View } from "./eso-app";
-import { canAdmin, canMaintain, canViewAll } from "./eso-shared";
+import { canAdmin, canViewAll } from "./eso-shared";
 
 type Group = "eso" | "voice" | "admin";
 type Entry = { view: View; label: string; icon: LucideIcon; allowed: boolean };
 
 function QuickNavLabel({children}:{children:string}) {
-  const label=useRef<HTMLSpanElement>(null);
-  useEffect(()=>{
-    const el=label.current;
-    if(!el)return;
-    const fit=()=>{
-      const labels=Array.from(el.closest('.quick-tabs')?.querySelectorAll<HTMLElement>('.quick-tab>span') || []);
-      if(window.innerWidth>800){labels.forEach(item=>item.style.removeProperty('font-size'));return;}
-      labels.forEach(item=>item.style.fontSize='10px');
-      const size=Math.min(10,...labels.map(item=>item.clientWidth>0&&item.scrollWidth>item.clientWidth ? 10*item.clientWidth/item.scrollWidth : 10));
-      labels.forEach(item=>item.style.fontSize=`${size}px`);    };
-    const resize=new ResizeObserver(fit);
-    resize.observe(el);
-    const text=new MutationObserver(fit);
-    text.observe(el,{childList:true,characterData:true,subtree:true});
-    window.addEventListener('resize',fit);fit();
-    return()=>{resize.disconnect();text.disconnect();window.removeEventListener('resize',fit);};
-  },[]);
-  return <span ref={label}>{children}</span>;
+  return <span>{children}</span>;
 }
 export default function MobileQuickNav({ user, view, go }: { user: User; view: View; go: (view: View) => void }) {
   const [open, setOpen] = useState<Group | null>(null);
@@ -51,7 +34,7 @@ export default function MobileQuickNav({ user, view, go }: { user: User; view: V
       { view: "employees", label: "Employee Tracker", icon: Users, allowed: canAdmin(user.role) },
       { view: "departments", label: "Departments", icon: Database, allowed: canAdmin(user.role) },
       { view: "locations", label: "Locations", icon: MapPin, allowed: canAdmin(user.role) },
-      { view: "maintenance", label: "Corrective Action Tasks", icon: Wrench, allowed: canMaintain(user.role) },
+      { view: "maintenance", label: "Corrective Action Tasks", icon: Wrench, allowed: true },
     ] },
   };
 
@@ -72,8 +55,8 @@ export default function MobileQuickNav({ user, view, go }: { user: User; view: V
   const groupTab = (id: Group) => {
     const group = groups[id], Icon = group.icon;
     const active = view !== "report" && group.entries.some(entry => entry.view === view);
-    return <button type="button" ref={element => { triggers.current[id] = element; }} className={`quick-tab ${active ? "active" : ""} ${open === id ? "is-open" : ""}`} aria-expanded={open === id} aria-controls={`quick-panel-${id}`} onClick={() => setOpen(open === id ? null : id)}>
-      <Icon size={20} /><QuickNavLabel>{group.label}</QuickNavLabel>
+    return <button type="button" ref={element => { triggers.current[id] = element; }} aria-label={group.label} className={`quick-tab ${active ? "active" : ""} ${open === id ? "is-open" : ""}`} aria-expanded={open === id} aria-controls={`quick-panel-${id}`} onClick={() => setOpen(open === id ? null : id)}>
+      <Icon size={20} /><QuickNavLabel>{id === "voice" ? "Voice" : id === "admin" ? "Tools" : group.label}</QuickNavLabel>
     </button>;
   };
 

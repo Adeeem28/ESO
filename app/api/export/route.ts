@@ -26,10 +26,10 @@ export async function GET(req: Request) {
   let q: any = db
     .from("eso_reports")
     .select(
-      "id,report_no,reported_at,category,description,urgency,status,completed_at,reporter_id,plant_id,plants:plants!eso_reports_plant_id_fkey(name,code),locations:locations!eso_reports_location_id_fkey(name),maintenance_tasks:maintenance_tasks!maintenance_tasks_eso_report_id_fkey(assigned_to,status,completed_by,completed_at,completion_note,due_at),corrective_actions:corrective_actions!corrective_actions_eso_report_id_fkey(action_text,created_at),eso_attachments:eso_attachments!eso_attachments_eso_report_id_fkey(storage_path,file_name,attachment_type,removed_at)",
+      "id,report_no,good_observation,reported_at,category,description,urgency,status,completed_at,reporter_id,plant_id,plants:plants!eso_reports_plant_id_fkey(name,code),locations:locations!eso_reports_location_id_fkey(name),maintenance_tasks:maintenance_tasks!maintenance_tasks_eso_report_id_fkey(assigned_to,status,completed_by,completed_at,completion_note,due_at),corrective_actions:corrective_actions!corrective_actions_eso_report_id_fkey(action_text,created_at),eso_attachments:eso_attachments!eso_attachments_eso_report_id_fkey(storage_path,file_name,attachment_type,removed_at)",
     )
     .eq("company_id", me.company_id)
-    .eq("reclassified_to_voe", false)
+    .eq("reclassified_to_voe", false).not("status","eq","rejected")
     .order("reported_at", { ascending: false });
   q = scopePlant(q, me);
   if (status && status !== "All") {
@@ -77,6 +77,7 @@ export async function GET(req: Request) {
         .find((a: any) => a.attachment_type === "completion");
     return {
       "ESO ID": r.report_no,
+      "Report type": r.good_observation ? "Good observation" : "ESO",
       Plant: r.plants?.name || reporter?.plants?.name || "",
       "Plant Code": r.plants?.code || reporter?.plants?.code || "",
       "Employee ID": reporter?.employee_no || "",

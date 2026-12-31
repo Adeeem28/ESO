@@ -13,7 +13,7 @@ import Login, { PasswordInput } from "@/components/login";
 import MobileQuickNav from "./mobile-quick-nav";
 export { default as MobileQuickNav } from "./mobile-quick-nav";
 import SiteFooter from "@/components/site-footer";
-import {resetPageScroll} from "./page-scroll-reset";
+import { resetPageScroll } from "./page-scroll-reset";
 import BrandWordmark from "@/components/brand-wordmark";
 import LoadingStatus from "@/components/loading-status";
 import { FormEvent, useEffect, useRef, useState } from "react";
@@ -49,7 +49,7 @@ import type {
 } from "@/types";
 import { ReportEntry, TaskWorkspace } from "@/components/eso-workflow";
 import { LanguageControl } from "@/components/i18n";
-import { json, Title, canAdmin, canMaintain, canViewAll } from "./eso-shared";
+import { json, Title, canAdmin, canViewAll } from "./eso-shared";
 import { Dashboard, TrackingData, DashboardSummary } from "./eso-dashboard";
 import { ReportsTable, ReportModal } from "./eso-reports";
 const loading = () => <LoadingStatus />;
@@ -259,8 +259,14 @@ export default function ESOApp({ companyCode }: { companyCode?: string } = {}) {
     if (!mobileNav) return;
     if (sidebarRef.current) sidebarRef.current.scrollTop = 0;
     const desktop = window.matchMedia("(min-width:1301px)");
-    const closeOnDesktop = () => { if (desktop.matches) setMobileNav(false); };
+    const closeOnDesktop = () => {
+      if (desktop.matches) setMobileNav(false);
+    };
     desktop.addEventListener("change", closeOnDesktop);
+    const escape = (event: KeyboardEvent) => {
+      if (event.key === "Escape") setMobileNav(false);
+    };
+    document.addEventListener("keydown", escape);
     const y = window.scrollY;
     const body = document.body;
     body.classList.add("nav-open");
@@ -271,6 +277,7 @@ export default function ESOApp({ companyCode }: { companyCode?: string } = {}) {
     body.style.width = "100%";
     return () => {
       desktop.removeEventListener("change", closeOnDesktop);
+      document.removeEventListener("keydown", escape);
       body.classList.remove("nav-open");
       body.style.position = "";
       body.style.top = "";
@@ -285,7 +292,12 @@ export default function ESOApp({ companyCode }: { companyCode?: string } = {}) {
     return () => cancelAnimationFrame(frame);
   }, [view, loading, currentUser?.id]);
   useEffect(() => {
-    if (!loading) window.dispatchEvent(new CustomEvent('eso-auth-ready', {detail:{authenticated:Boolean(currentUser)}}));
+    if (!loading)
+      window.dispatchEvent(
+        new CustomEvent("eso-auth-ready", {
+          detail: { authenticated: Boolean(currentUser) },
+        }),
+      );
   }, [loading, currentUser?.id]);
   if (loading) return <LoadingStatus fullScreen />;
   if (!currentUser && loadError)
@@ -342,30 +354,68 @@ export default function ESOApp({ companyCode }: { companyCode?: string } = {}) {
             </span>
             <BrandWordmark />
           </div>
-          <div className="top-user">
-            {currentUser.companyName && (
-              <>
-                <b data-no-translate>{currentUser.companyName}</b>
-                <span>•</span>
-              </>
-            )}
-            {currentUser.plantName && (
-              <>
-                <b data-no-translate>{currentUser.plantName}</b>
-                <span>•</span>
-              </>
-            )}
-            <span data-no-translate>{currentUser.name}</span>
-            <span>•</span>ID {currentUser.employeeId}
+          <div className="workspace-name" data-no-translate>
+            <MapPin size={16} />
+            {[currentUser.companyName, currentUser.plantName]
+              .filter(Boolean)
+              .join(" / ")}
+          </div>
+          <div className="top-tools">
+            <button
+              className="tool-button"
+              aria-label={theme === "dark" ? "Light mode" : "Dark mode"}
+              onClick={() => setTheme(theme === "dark" ? "light" : "dark")}
+            >
+              {theme === "dark" ? <Sun size={19} /> : <Moon size={19} />}
+            </button>
+            <button
+              className="tool-button"
+              aria-label="Notifications"
+              onClick={() => {
+                setNotificationsOpen(true);
+                void loadNotifications();
+              }}
+            >
+              <Bell size={20} />
+              {unread > 0 && <i aria-hidden="true" />}
+            </button>
+            <div className="top-user" data-no-translate>
+              <span>{currentUser.name}</span>
+              <small>ID {currentUser.employeeId}</small>
+            </div>
           </div>
           <button
+            aria-label="Menu"
+            aria-expanded={mobileNav}
+            aria-controls="eso-sidebar"
             className="mobile-menu"
             onClick={() => setMobileNav(!mobileNav)}
           >
             <Menu size={22} />
           </button>
         </header>
-        <aside ref={sidebarRef} className={`sidebar ${mobileNav ? "open" : ""}`}>
+        {mobileNav && (
+          <button
+            tabIndex={-1}
+            type="button"
+            className="drawer-shade"
+            aria-label="Close navigation"
+            onClick={() => setMobileNav(false)}
+          />
+        )}
+        <aside
+          id="eso-sidebar"
+          ref={sidebarRef}
+          className={`sidebar ${mobileNav ? "open" : ""}`}
+        >
+          <button
+            className="drawer-close"
+            type="button"
+            aria-label="Close navigation"
+            onClick={() => setMobileNav(false)}
+          >
+            <X size={18} />
+          </button>
           <div className="profile-card">
             <div className="avatar">
               {currentUser.name
@@ -402,18 +452,16 @@ export default function ESOApp({ companyCode }: { companyCode?: string } = {}) {
               active={view === "my-history"}
               onClick={() => go("my-history")}
             />
-            {canMaintain(currentUser.role) && (
-              <Nav
-                icon={<Wrench size={17} />}
-                label={
-                  canAdmin(currentUser.role)
-                    ? "Corrective Action Tasks"
-                    : "My Tasks"
-                }
-                active={view === "maintenance"}
-                onClick={() => go("maintenance")}
-              />
-            )}
+            <Nav
+              icon={<Wrench size={17} />}
+              label={
+                canAdmin(currentUser.role)
+                  ? "Corrective Action Tasks"
+                  : "My Tasks"
+              }
+              active={view === "maintenance"}
+              onClick={() => go("maintenance")}
+            />
             {canViewAll(currentUser.role) && (
               <>
                 <div className="nav-section">ESO</div>
@@ -693,6 +741,7 @@ export default function ESOApp({ companyCode }: { companyCode?: string } = {}) {
               error={voeError}
             />
           )}
+          <div id="install-slot" />
           <SiteFooter />
         </main>
         {!mobileNav && (
@@ -740,7 +789,11 @@ export function Nav({
   onClick: () => void;
 }) {
   return (
-    <button className={`nav-btn ${active ? "active" : ""}`} onClick={onClick}>
+    <button
+      aria-current={active ? "page" : undefined}
+      className={`nav-btn ${active ? "active" : ""}`}
+      onClick={onClick}
+    >
       {icon}
       <span>{label}</span>
       <ChevronRight size={15} />
@@ -991,7 +1044,9 @@ export function NotificationsPanel({
                 <div>
                   <b>{n.title}</b>
                   {n.message && <p>{n.message}</p>}
-                  <small>{<LocalizedDate value={n.createdAt} format="dateTime"/>}</small>
+                  <small>
+                    {<LocalizedDate value={n.createdAt} format="dateTime" />}
+                  </small>
                 </div>
                 {!n.isRead && <i />}
               </button>
@@ -1002,9 +1057,9 @@ export function NotificationsPanel({
           <b>How notifications work</b>
           <p>
             New ESO reports notify Management/Admin roles. Assigned tasks notify
-            the selected Maintenance/Supervisor. Task progress and completion
-            notify the responsible oversight roles. Opening a notification marks
-            it as read.
+            the selected employee. Task progress and completion notify the
+            responsible oversight roles. Opening a notification marks it as
+            read.
           </p>
         </div>
       </div>
@@ -1027,7 +1082,3 @@ export type View =
   | "voe-history"
   | "voe-all"
   | "hunt";
-
-
-
-

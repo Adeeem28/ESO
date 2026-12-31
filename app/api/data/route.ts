@@ -70,7 +70,7 @@ export async function GET() {
     fetchAll(targetQ.order("calendar_month").order("plant_id")),
     db.rpc("eso_metrics_v628", { p_actor: me.id }),
         Promise.all(["critical", "high", "medium", "low"].map(urgency => {
-      let query = scopePlant(db.from("eso_reports").select(REPORT_SELECT).eq("company_id", me.company_id).eq("reclassified_to_voe", false).eq("urgency", urgency), me);
+      let query = scopePlant(db.from("eso_reports").select(REPORT_SELECT).eq("company_id", me.company_id).eq("reclassified_to_voe", false).not("status","eq","rejected").eq("urgency", urgency), me);
       if (me.role === "employee") query = query.eq("reporter_id", me.id);
       return query.order("reported_at", {ascending:false}).order("id").limit(10);
     })).then(results => ({error:results.find(r=>r.error)?.error, data:results.flatMap(r=>r.data || []).slice(0,10)})),

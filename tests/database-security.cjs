@@ -44,8 +44,8 @@ async function main(){
   await check('edit records revision and additional locations',async()=>{assert.equal((await call(1,100,'edit',1,payload)).revision,2);assert.equal(await count('eso_additional_locations'),1);});
   await check('omitting additional locations preserves them',async()=>{const p={...payload};delete p.additional_locations;await call(1,100,'edit',2,p);assert.equal(await count('eso_additional_locations'),1);});
   await check('stale writer rejected without changing report',async()=>{await assert.rejects(call(1,100,'edit',2,payload),/changed/);assert.equal((await row('eso_reports',100)).revision,3);});
-  await check('non-admin cannot assign and foreign-plant assignee rejected',async()=>{await assert.rejects(call(2,100,'assign',3,{assignedTo:id(2),dueAt:'2099-01-01'}),/Only an admin/);await assert.rejects(call(3,100,'assign',3,{assignedTo:id(6),dueAt:'2099-01-01'}),/active non-Employee/);});
-  await check('admin can assign to every active non-Employee role in the report plant',async()=>{await call(1,120,'create',null,payload);const assigned=await call(3,120,'assign',1,{assignedTo:id(3),dueAt:'2099-01-01'}),task=(await db.query('select assigned_to from maintenance_tasks where eso_report_id=$1',[id(120)])).rows[0];assert.equal(assigned.revision,2);assert.equal(task.assigned_to,id(3));await assert.rejects(call(3,120,'assign',2,{assignedTo:id(1),dueAt:'2099-01-01'}),/active non-Employee/);});
+  await check('non-admin cannot assign and foreign-plant assignee rejected',async()=>{await assert.rejects(call(2,100,'assign',3,{assignedTo:id(2),dueAt:'2099-01-01'}),/Only an admin/);await assert.rejects(call(3,100,'assign',3,{assignedTo:id(6),dueAt:'2099-01-01'}),/active employee/);});
+  await check('admin can assign to every active role in the report plant',async()=>{await call(1,120,'create',null,payload);const assigned=await call(3,120,'assign',1,{assignedTo:id(3),dueAt:'2099-01-01'}),task=(await db.query('select assigned_to from maintenance_tasks where eso_report_id=$1',[id(120)])).rows[0];assert.equal(assigned.revision,2);assert.equal(task.assigned_to,id(3));await call(3,120,'assign',2,{assignedTo:id(1),dueAt:'2099-01-01'});});
   await check('take is atomic and prevents stealing a task',async()=>{await call(2,100,'take',3);await assert.rejects(call(5,100,'take',4),/another user/);});
   await check('another resolver cannot complete assigned task',async()=>{await assert.rejects(call(5,100,'complete',4,{correctiveAction:'Not allowed'}),/another user/);});
   await check('invalid upload metadata rolls back task, report and audit',async()=>{const n=await count('eso_audit_events');await assert.rejects(call(2,100,'complete',4,{correctiveAction:'Done',photos:[{storage_path:'wrong/photo.jpg',mime_type:'image/jpeg'}]}),/metadata/);assert.equal((await row('eso_reports',100)).revision,4);assert.equal(await count('eso_audit_events'),n);});
@@ -193,6 +193,46 @@ async function main(){
     const ids=[];for(let offset=0;offset<expectedTotal;offset+=50){const result=(await pageReports(4,{},offset)).rows[0].r;assert.equal(result.total,expectedTotal);assert.ok(result.ids.length<=50);ids.push(...result.ids)}
     assert.equal(ids.length,expectedTotal);assert.equal(new Set(ids).size,expectedTotal);
     assert.equal((await pageReports(4,{q:'Paging synthetic',status:'Completed'})).rows[0].r.total,0);
+  });
+  const update=async(actor,n,action,version,data)=> (await db.query('select eso_update_v629($1,$2,$3,$4,$5::jsonb) r',[id(actor),id(n),action,version,JSON.stringify(data)])).rows[0].r;
+  await check('employee can start, comment on and close only the task assigned to them',async()=>{
+    await call(3,710,'create',null,payload);
+    await assert.rejects(call(1,710,'complete',1,{correctiveAction:'Denied'}),/Resolver/);
+    await call(3,710,'assign',1,{assignedTo:id(1),dueAt:'2099-01-01'});
+    await call(1,710,'start',2);
+    await assert.rejects(update(3,710,'comment',3,{note:'Denied'}),/assignment/);
+    await assert.rejects(update(1,710,'comment',3,{note:'  '}),/note/);
+    const out=await update(1,710,'comment',3,{note:'Waiting for parts'});
+    assert.equal(out.revision,4);
+    await assert.rejects(update(1,710,'comment',3,{note:'Stale'}),/changed/);
+    await call(1,710,'complete',4,{correctiveAction:'Fixed'});
+    assert.equal((await row('eso_reports',710)).status,'completed');
+    await assert.rejects(update(1,710,'comment',5,{note:'Late'}),/assignment/);
+    assert.equal((await db.query("select new_values->>'note' note from eso_audit_events where eso_report_id=$1 and action='comment'",[id(710)])).rows[0].note,'Waiting for parts');
+  });
+  await check('observation by employee closes atomically without photos or a corrective task',async()=>{
+    const before=(await metrics(3)).rows[0].r.closureRates.month;
+    await update(1,711,'observation',null,{...payload,location_id:null,additional_locations:[]});
+    const obs=await row('eso_reports',711);
+    assert.ok(obs.good_observation && obs.completed_at);
+    assert.equal(obs.status,'completed');
+    assert.equal((await db.query('select * from maintenance_tasks where eso_report_id=$1',[id(711)])).rows.length,0);
+    const after=(await metrics(3)).rows[0].r.closureRates.month;
+    assert.equal(after.reported,before.reported+1);assert.equal(after.closed,before.closed+1);
+  });
+  await check('rejection keeps history, cancels task and excludes report from rates without a VOE',async()=>{
+    await call(1,712,'create',null,payload);
+    await call(3,712,'assign',1,{assignedTo:id(1),dueAt:'2099-01-01'});
+    const n=await count('voe_reports'),before=(await metrics(3)).rows[0].r.closureRates.year.reported;
+    await assert.rejects(update(1,712,'reject',2,{note:'Denied'}),/Manager/);
+    await assert.rejects(update(6,712,'reject',2,{note:'Denied'}),/unavailable/);
+    await update(5,712,'reject',2,{note:'Unrelated entry'});
+    assert.equal((await row('eso_reports',712)).status,'rejected');
+    assert.equal((await metrics(3)).rows[0].r.closureRates.year.reported,before-1);
+    assert.equal((await pageReports(3,{status:'Rejected'})).rows[0].r.ids[0],id(712));
+    assert.equal(await count('voe_reports'),n);
+    await assert.rejects(call(1,712,'start',3),/unavailable/);
+    await assert.rejects(classify(3,712,'reclassify',3,{reason:'Denied',category:'other'}),/unavailable/);
   });
   console.log(`DATABASE CHECKS: ${passed} passed; synthetic records only.`);
  }finally{await db.close();}

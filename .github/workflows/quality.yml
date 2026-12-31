@@ -39,6 +39,8 @@ jobs:
           node tests/ui-password-setup.cjs
           node tests/ui-report-paging.cjs
           node tests/ui-dashboard-loading.cjs
+          node tests/ui-overview.cjs
+          node tests/ui-task-updates.cjs
           node tests/ui-smoke.cjs
           node tests/ui-voe.cjs
           node --import tsx tests/ui-localization.cjs

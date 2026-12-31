@@ -1,20 +1,21 @@
 "use client";
 import { Building2 as ActionBuilding2 } from "lucide-react";
-import { useState, useRef, useEffect, FormEvent } from "react";
+import ReportingRates from "./reporting-rates";
+import ReportActivity from "./report-activity";
+import { useMemo, useState, useRef, useEffect, FormEvent } from "react";
 import {
-  AlertCircle,
+  ArrowUpRight,
+  Activity,
   CalendarClock,
   CheckCircle2,
   ChevronLeft,
   ChevronRight,
-  FileText,
-  LoaderCircle,
+  Medal,
   Plus,
   RefreshCw,
   Search,
   ShieldAlert,
   Target,
-  Wrench,
   X,
   Trophy,
   Settings2,
@@ -77,6 +78,8 @@ export function Dashboard({
     useState<DashboardPeriodMode>("week");
   const [dashboardPeriodOffset, setDashboardPeriodOffset] = useState(0);
   const [periodHistory, setPeriodHistory] = useState<ESOReport[] | null>(null);
+  const [periodError, setPeriodError] = useState(false);
+  const [attempt, setAttempt] = useState(0);
   const [targetSettingsOpen, setTargetSettingsOpen] = useState(false);
   const { runHistory, feedback, refreshHistory, cancelHistory } =
     useHistoryAction(getHistory);
@@ -86,17 +89,29 @@ export function Dashboard({
   useEffect(() => {
     if (user.role === "Employee") return;
     let active = true;
+    setPeriodHistory(null);
+    setPeriodError(false);
     getHistory()
       .then((rows) => {
         if (active) setPeriodHistory(rows);
       })
       .catch(() => {
-        if (active) setPeriodHistory(null);
+        if (active) setPeriodError(true);
       });
     return () => {
       active = false;
     };
-  }, [user.role, reports[0]?.id]);
+  }, [user.id, user.role, reports, attempt]);
+  const periodReports = useMemo(
+    () =>
+      filterDashboardReports(
+        periodHistory ?? [],
+        dashboardPeriodMode,
+        dashboardPeriodOffset,
+        user.plantId,
+      ),
+    [periodHistory, dashboardPeriodMode, dashboardPeriodOffset, user.plantId],
+  );
   const openKpi = (
     build: (reports: ESOReport[]) => { title: string; reports: ESOReport[] },
   ) => runHistory((rows) => setKpiView(build(rows)));
@@ -111,37 +126,39 @@ export function Dashboard({
           ? Math.min(100, Math.round((mineCount / user.annualTarget) * 100))
           : 0;
     return (
-      <div className="page">
+      <div className="page personal-dashboard">
         {feedback}
         <Title
           title="My ESO Dashboard"
           subtitle={`${user.name} • ${user.department}`}
         />
         <div className="employee-dashboard-row">
-          <div
-            className="employee-hero clickable-kpi"
-            role="button"
-            tabIndex={0}
-            onClick={() =>
-              openKpi((reports) => {
-                const yr = reports.filter((r) => inCurrentFY(r.createdAt));
-                const mine = yr.filter((r) => r.reporterId === user.id);
-                return { title: `My ESO YTD — ${year}`, reports: mine };
-              })
-            }
-          >
-            <div>
-              <span>ANNUAL ESO TARGET</span>
+          <div className="employee-hero">
+            <button
+              type="button"
+              className="personal-target"
+              onClick={() =>
+                openKpi((reports) => {
+                  const yr = reports.filter((r) => inCurrentFY(r.createdAt));
+                  const mine = yr.filter((r) => r.reporterId === user.id);
+                  return { title: `My ESO YTD — ${year}`, reports: mine };
+                })
+              }
+            >
+              <span>
+                <Target size={18} /> ANNUAL ESO TARGET{" "}
+                <ArrowUpRight size={16} />
+              </span>
               <h2>
                 {mineCount} <small>/ {user.annualTarget}</small>
               </h2>
-              <div className="progress">
+              <span className="progress">
                 <i style={{ width: `${pct}%` }} />
-              </div>
+              </span>
               <p>
                 {Math.max(0, user.annualTarget - mineCount)} reports remaining
               </p>
-            </div>
+            </button>
             <button
               className="report-big"
               onClick={(e) => {
@@ -178,91 +195,65 @@ export function Dashboard({
       </div>
     );
   }
-  const periodReports = filterDashboardReports(
-      periodHistory || reports,
+  const periodLabel = formatDashboardPeriodLabel(
       dashboardPeriodMode,
       dashboardPeriodOffset,
     ),
-    periodLabel = formatDashboardPeriodLabel(
-      dashboardPeriodMode,
-      dashboardPeriodOffset,
-    ),
-    open = periodReports.filter((r) => r.status === "Open").length,
-    inProgress = periodReports.filter((r) => r.status === "In Progress").length,
-    completed = periodReports.filter((r) => r.status === "Completed").length,
-    critical = periodReports.filter(
-      (r) => r.urgency === "Critical" && r.status !== "Completed",
-    ).length,
-    overdue = periodReports.filter((r) => r.overdue).length,
     topResolver = tracking?.resolverLeaderboard[0] || null,
-    currentPeriodMetrics = tracking?.closureRates?.[
-      dashboardPeriodMode === "fy" ? "year" : dashboardPeriodMode
-    ],
-    ytdValue =
-      periodHistory !== null
-        ? periodReports.length
-        : dashboardPeriodOffset === 0
-          ? (currentPeriodMetrics?.reported ?? periodReports.length)
-          : periodReports.length,
-    openValue =
-      periodHistory !== null
-        ? open
-        : dashboardPeriodOffset === 0
-          ? (currentPeriodMetrics?.open ?? open)
-          : open,
-    progressValue = inProgress,
-    completedValue =
-      periodHistory !== null
-        ? completed
-        : dashboardPeriodOffset === 0
-          ? (currentPeriodMetrics?.closed ?? completed)
-          : completed,
-    criticalValue = critical,
-    overdueValue = overdue,
     scopedUsers = users.filter(
       (item) => item.active && (!user.plantId || item.plantId === user.plantId),
     ),
     monthlyTargets = normalizeMonthlyTargets(tracking?.monthlyTargets),
     annualTarget = annualTargetForEmployees(scopedUsers.length, monthlyTargets),
-    closedInPeriod =
-      periodHistory === null && dashboardPeriodOffset === 0
-        ? (currentPeriodMetrics?.closed ?? completed)
-        : periodReports.filter(
-            (item) => item.status === "Completed" || item.completedAt,
-          ).length,
-    closureRate =
-      periodHistory === null && dashboardPeriodOffset === 0
-        ? (currentPeriodMetrics?.rate ?? 0)
-        : ytdValue
-          ? Math.min(100, Math.round((closedInPeriod / ytdValue) * 100))
-          : 0,
-    targetMonth = Number(
-      dashboardPeriodBounds(dashboardPeriodMode, dashboardPeriodOffset).start.slice(5, 7),
+    { start, end } = dashboardPeriodBounds(
+      dashboardPeriodMode,
+      dashboardPeriodOffset,
     ),
+    targetMonth = Number(start.slice(5, 7)),
     periodTarget =
       dashboardPeriodMode === "week"
         ? Math.ceil(annualTarget / 52)
         : dashboardPeriodMode === "month"
-          ? monthlyTargetForEmployees(targetMonth, scopedUsers.length, monthlyTargets)
-          : annualTarget,
-    targetProgress = periodTarget
-      ? Math.min(100, Math.round((ytdValue / periodTarget) * 100))
-      : 0;
-  const refreshDashboard = async () => {
-    await onRefresh();
-    try {
-      setPeriodHistory(await getHistory());
-    } catch {
-      setPeriodHistory(null);
-    }
-  };
+          ? monthlyTargetForEmployees(
+              targetMonth,
+              scopedUsers.length,
+              monthlyTargets,
+            )
+          : annualTarget;
+  const byStatus = (status: ESOReport["status"]) =>
+    periodReports.filter((r) => r.status === status);
+  const completed = byStatus("Completed");
+  const closureRate = periodReports.length
+    ? Math.round((100 * completed.length) / periodReports.length)
+    : 0;
+  const critical = periodReports.filter(
+    (r) => r.urgency === "Critical" && r.status !== "Completed",
+  );
+  const overdue = periodReports.filter(
+    (r) => r.overdue && r.status !== "Completed",
+  );
+  const showRows = (
+    title: string,
+    select: (rows: ESOReport[]) => ESOReport[],
+  ) =>
+    openKpi((rows) => ({
+      title,
+      reports: select(
+        filterDashboardReports(
+          rows,
+          dashboardPeriodMode,
+          dashboardPeriodOffset,
+          user.plantId,
+        ),
+      ),
+    }));
   return (
     <div className="page executive-dashboard">
       {feedback}
       <div className="dashboard-heading">
         <Title
           title="ESO Dashboard"
-          subtitle={`${year} • ${user.plantName || "Company overview"}`}
+          subtitle={`FY${Number(start.slice(0, 4)) + Number(Number(start.slice(5, 7)) >= 10)} • ${user.plantName || "Company overview"}`}
         />
         <div className="dashboard-heading-actions">
           <DashboardPeriodPicker
@@ -276,160 +267,153 @@ export function Dashboard({
           />
           <button
             className="outline-btn compact"
-            onClick={refreshDashboard}
+            onClick={onRefresh}
+            aria-label="REFRESH"
+            title="REFRESH"
             disabled={refreshing}
           >
             <RefreshCw size={16} className={refreshing ? "spin" : ""} />{" "}
-            {refreshing ? "REFRESHING…" : "REFRESH"}
+            <span>{refreshing ? "REFRESHING…" : "REFRESH"}</span>
           </button>
           <button className="primary-btn compact" onClick={onReport}>
-            <Plus size={17} /> REPORT ESO
+            <Plus size={18} /> Report ESO
           </button>
         </div>
       </div>
-      <div className="executive-kpi-ribbon">
-        <ExecutiveKpi
-          label="ESO reported"
-          value={ytdValue}
-          context={`${periodLabel} submissions`}
-          tone="blue"
-          onClick={() =>
-            openKpi((rows) => ({
-              title: `ESO reported — ${periodLabel}`,
-              reports: filterDashboardReports(
-                rows,
-                dashboardPeriodMode,
-                dashboardPeriodOffset,
-              ),
-            }))
-          }
-        />
-        <ExecutiveKpi
-          label="Open"
-          value={openValue}
-          context={`${periodLabel} open reports`}
-          tone="orange"
-          onClick={() =>
-            openKpi((rows) => ({
-              title: "Open ESO",
-              reports: filterDashboardReports(
-                rows,
-                dashboardPeriodMode,
-                dashboardPeriodOffset,
-              ).filter(
-                (item) => item.status === "Open",
-              ),
-            }))
-          }
-        />
-        <ExecutiveKpi
-          label="In progress"
-          value={progressValue}
-          context={`${periodLabel} active actions`}
-          tone="purple"
-          onClick={() =>
-            openKpi((rows) => ({
-              title: "ESO In Progress",
-              reports: filterDashboardReports(
-                rows,
-                dashboardPeriodMode,
-                dashboardPeriodOffset,
-              ).filter(
-                (item) => item.status === "In Progress",
-              ),
-            }))
-          }
-        />
-        <ExecutiveKpi
-          label="Completed"
-          value={completedValue}
-          context={`${periodLabel} completions`}
-          tone="green"
-          onClick={() =>
-            openKpi((rows) => ({
-              title: "Completed ESO",
-              reports: filterDashboardReports(
-                rows,
-                dashboardPeriodMode,
-                dashboardPeriodOffset,
-              ).filter(
-                (item) => item.status === "Completed",
-              ),
-            }))
-          }
-        />
-      </div>
-
-      <div className="executive-pulse-grid">
-        <section className="panel executive-health-panel">
-          <div className="panel-head">
-            <div>
+      {periodError ? (
+        <div role="alert" className="form-error">
+          Could not load data. Please retry.
+          <button
+            className="outline-small"
+            onClick={() => setAttempt((a) => a + 1)}
+          >
+            Retry
+          </button>
+        </div>
+      ) : !periodHistory ? (
+        <LoadingStatus label="Loading report history…" />
+      ) : (
+        <div
+          className="overview-grid"
+          key={dashboardPeriodMode + dashboardPeriodOffset}
+        >
+          <ReportActivity
+            rows={periodReports}
+            mode={dashboardPeriodMode}
+            start={start}
+            end={end}
+            target={periodTarget}
+            targetLabel={periodTargetLabel(dashboardPeriodMode)}
+            onOpen={(day, date) =>
+              showRows(`ESO reported — ${date || periodLabel}`, (rows) =>
+                day
+                  ? rows.filter((row) =>
+                      localDateKey(row.createdAt).startsWith(day),
+                    )
+                  : rows,
+              )
+            }
+          />
+          <section className="panel status-card">
+            <div className="panel-head">
               <h3>Plant health</h3>
-              <span>{periodHealthSubtitle(dashboardPeriodMode)}</span>
+              {canAdmin(user.role) && (
+                <button
+                  type="button"
+                  className="outline-small monthly-target-settings-button"
+                  onClick={() => setTargetSettingsOpen(true)}
+                >
+                  <Settings2 size={15} /> Targets
+                </button>
+              )}
             </div>
-            {canAdmin(user.role) && (
+            <div className="status-summary">
               <button
-                type="button"
-                className="outline-small monthly-target-settings-button"
-                onClick={() => setTargetSettingsOpen(true)}
+                className="closure-dial"
+                onClick={() =>
+                  showRows("Completed ESO", (rows) =>
+                    rows.filter((row) => row.status === "Completed"),
+                  )
+                }
               >
-                <Settings2 size={14} /> TARGETS
+                <svg viewBox="0 0 120 120" aria-hidden="true">
+                  <circle cx="60" cy="60" r="53" />
+                  <circle
+                    cx="60"
+                    cy="60"
+                    r="53"
+                    pathLength="100"
+                    strokeDasharray={`${closureRate} 100`}
+                    strokeLinecap={closureRate ? "round" : "butt"}
+                  />
+                </svg>
+                <strong>{closureRate}%</strong>
+                <span>Closure rate</span>
               </button>
-            )}
-          </div>
-          <ExecutiveHealthRow
-            label="Closure rate"
-            value={`${closureRate}%`}
-            progress={closureRate}
-            tone="green"
-            onClick={() =>
-              openKpi((rows) => ({
-                title: "Completed ESO",
-                reports: rows.filter((item) => item.status === "Completed"),
-              }))
-            }
-          />
-          <ExecutiveHealthRow
-            label={periodTargetLabel(dashboardPeriodMode)}
-            value={`${ytdValue} / ${periodTarget}`}
-            progress={targetProgress}
-            tone="blue"
-            onClick={() =>
-              openKpi((rows) => ({
-                title: `All ESO YTD — ${year}`,
-                reports: rows.filter((item) => inCurrentFY(item.createdAt)),
-              }))
-            }
-          />
-          <ExecutiveHealthRow
-            label="Critical open"
-            value={String(criticalValue)}
-            progress={ytdValue ? Math.round((criticalValue / ytdValue) * 100) : 0}
-            tone="red"
-            onClick={() =>
-              openKpi((rows) => ({
-                title: "Critical Open ESO",
-                reports: rows.filter(
-                  (item) =>
-                    item.urgency === "Critical" && item.status !== "Completed",
-                ),
-              }))
-            }
-          />
-          <ExecutiveHealthRow
-            label="Overdue tasks"
-            value={String(overdueValue)}
-            progress={ytdValue ? Math.round((overdueValue / ytdValue) * 100) : 0}
-            tone="red"
-            onClick={() =>
-              openKpi((rows) => ({
-                title: "Overdue Corrective Actions",
-                reports: rows.filter((item) => item.overdue),
-              }))
-            }
-          />
-        </section>
+              <div className="status-list">
+                {(["Open", "In Progress", "Completed"] as const).map(
+                  (status) => {
+                    const rows = byStatus(status);
+                    return (
+                      <button
+                        key={status}
+                        data-status={status}
+                        onClick={() =>
+                          showRows(status + " ESO", (items) =>
+                            items.filter((row) => row.status === status),
+                          )
+                        }
+                      >
+                        <i />
+                        <span>{status}</span>
+                        <strong>{rows.length}</strong>
+                        <ChevronRight size={15} />
+                      </button>
+                    );
+                  },
+                )}
+              </div>
+            </div>
+            <div className="attention-row">
+              <button
+                onClick={() =>
+                  showRows("Critical Open ESO", (rows) =>
+                    rows.filter(
+                      (r) =>
+                        r.urgency === "Critical" && r.status !== "Completed",
+                    ),
+                  )
+                }
+              >
+                <ShieldAlert size={18} />
+                <span>Critical open</span>
+                <b>{critical.length}</b>
+              </button>
+              <button
+                onClick={() =>
+                  showRows("Overdue Corrective Actions", (rows) =>
+                    rows.filter((r) => r.overdue && r.status !== "Completed"),
+                  )
+                }
+              >
+                <CalendarClock size={18} />
+                <span>Overdue tasks</span>
+                <b>{overdue.length}</b>
+              </button>
+            </div>
+          </section>
+        </div>
+      )}
 
+      {periodHistory && (
+        <ReportingRates
+          rows={periodHistory}
+          plantId={user.plantId}
+          plantName={user.plantName}
+          headcount={scopedUsers.length}
+        />
+      )}
+      <div className="executive-pulse-grid">
         <section className="panel executive-leaders-panel">
           <div className="panel-head">
             <div>
@@ -486,168 +470,27 @@ export function Dashboard({
             label="Plant total"
             name={user.plantName || "All plants"}
             meta={`${scopedUsers.length} active employees`}
-            value={ytdValue}
+            value={summary?.plantReported ?? yr.length}
             tone="blue"
             onClick={() =>
               openKpi((rows) => ({
                 title: `All ESO YTD — ${year}`,
-                reports: rows.filter((item) => inCurrentFY(item.createdAt)),
+                reports: rows.filter(
+                  (item) =>
+                    inCurrentFY(item.createdAt) &&
+                    (!user.plantId || item.plantId === user.plantId),
+                ),
               }))
             }
           />
         </section>
-      </div>
-
-      <div className="dashboard-summary-grid dashboard-summary-legacy">
-        <StatCard
-          label="ESO YTD"
-          value={summary?.ytd ?? yr.length}
-          color="blue"
-          icon={<FileText size={22} />}
-          onClick={() =>
-            openKpi((reports) => {
-              const yr = reports.filter((r) => inCurrentFY(r.createdAt));
-              const mine = yr.filter((r) => r.reporterId === user.id);
-              return { title: `All ESO YTD — ${year}`, reports: yr };
-            })
-          }
-        />
-        <StatCard
-          label="OPEN"
-          value={summary?.open ?? open}
-          color="orange"
-          icon={<AlertCircle size={22} />}
-          onClick={() =>
-            openKpi((reports) => {
-              const yr = reports.filter((r) => inCurrentFY(r.createdAt));
-              const mine = yr.filter((r) => r.reporterId === user.id);
-              return {
-                title: "Open ESO",
-                reports: reports.filter((r) => r.status === "Open"),
-              };
-            })
-          }
-        />
-        <StatCard
-          label="IN PROGRESS"
-          value={summary?.inProgress ?? inProgress}
-          color="purple"
-          icon={<LoaderCircle size={22} />}
-          onClick={() =>
-            openKpi((reports) => {
-              const yr = reports.filter((r) => inCurrentFY(r.createdAt));
-              const mine = yr.filter((r) => r.reporterId === user.id);
-              return {
-                title: "ESO In Progress",
-                reports: reports.filter((r) => r.status === "In Progress"),
-              };
-            })
-          }
-        />
-        <StatCard
-          label="COMPLETED"
-          value={summary?.completed ?? completed}
-          color="green"
-          icon={<CheckCircle2 size={22} />}
-          onClick={() =>
-            openKpi((reports) => {
-              const yr = reports.filter((r) => inCurrentFY(r.createdAt));
-              const mine = yr.filter((r) => r.reporterId === user.id);
-              return {
-                title: "Completed ESO",
-                reports: reports.filter((r) => r.status === "Completed"),
-              };
-            })
-          }
-        />
-
-        <div
-          className="critical-highlight clickable-kpi"
-          role="button"
-          tabIndex={0}
-          onClick={() =>
-            openKpi((reports) => {
-              const yr = reports.filter((r) => inCurrentFY(r.createdAt));
-              const mine = yr.filter((r) => r.reporterId === user.id);
-              return {
-                title: "Critical Open ESO",
-                reports: reports.filter(
-                  (r) => r.urgency === "Critical" && r.status !== "Completed",
-                ),
-              };
-            })
-          }
-        >
-          <div>
-            <span>CRITICAL OPEN</span>
-            <strong>{summary?.critical ?? critical}</strong>
-          </div>
-          <div className="critical-icon">
-            <ShieldAlert size={26} />
-          </div>
-        </div>
-        <div
-          className="overdue-highlight clickable-kpi"
-          role="button"
-          tabIndex={0}
-          onClick={() =>
-            openKpi((reports) => {
-              const yr = reports.filter((r) => inCurrentFY(r.createdAt));
-              const mine = yr.filter((r) => r.reporterId === user.id);
-              return {
-                title: "Overdue Corrective Actions",
-                reports: reports.filter((r) => r.overdue),
-              };
-            })
-          }
-        >
-          <div>
-            <span>OVERDUE</span>
-            <strong>{summary?.overdue ?? overdue}</strong>
-          </div>
-          <div className="overdue-icon">
-            <CalendarClock size={26} />
-          </div>
-        </div>
-
-        <TopResolverCard
-          top={topResolver}
-          onClick={
-            topResolver
-              ? () =>
-                  openKpi((reports) => {
-                    const yr = reports.filter((r) => inCurrentFY(r.createdAt));
-                    const mine = yr.filter((r) => r.reporterId === user.id);
-                    return {
-                      title: `${topResolver.name} — Resolved ESO YTD`,
-                      reports: reports.filter(
-                        (r) =>
-                          r.status === "Completed" &&
-                          r.resolvedBy === topResolver.id &&
-                          inCurrentFY(r.completedAt || r.createdAt),
-                      ),
-                    };
-                  })
-              : undefined
-          }
-        />
-        <TopEmployeeCard
-          top={topEmployeeYtd}
-          onClick={
-            topEmployeeYtd
-              ? () =>
-                  openKpi((reports) => {
-                    const yr = reports.filter((r) => inCurrentFY(r.createdAt));
-                    const mine = yr.filter((r) => r.reporterId === user.id);
-                    return {
-                      title: `${topEmployeeYtd.name} — ESO YTD`,
-                      reports: yr.filter(
-                        (r) => r.reporterId === topEmployeeYtd.id,
-                      ),
-                    };
-                  })
-              : undefined
-          }
+        <DepartmentPerformance
+          users={users}
+          reports={reports}
+          onOpen={onOpen}
+          compact
+          reporterCounts={tracking?.reporterLeaderboard}
+          getHistory={getHistory}
         />
       </div>
       {user.role === "Super Admin" && corporatePlants.length > 0 && (
@@ -687,18 +530,13 @@ export function Dashboard({
           </div>
         </div>
       )}
-      <DepartmentPerformance
-        users={users}
-        reports={reports}
-        onOpen={onOpen}
-        compact
-        reporterCounts={tracking?.reporterLeaderboard}
-        getHistory={getHistory}
-      />
       {reports.length > 0 && (
-        <section className="executive-activity-strip" aria-label="Recent ESO activity">
+        <section
+          className="executive-activity-strip"
+          aria-label="Recent ESO activity"
+        >
           <span className="executive-activity-label">
-            <LoaderCircle size={16} />
+            <Activity size={16} />
             <b>Live activity</b>
           </span>
           <span>
@@ -833,10 +671,19 @@ function MonthlyTargetModal({
         </div>
         <div className="modal-body monthly-target-modal-body">
           <div className="monthly-target-summary">
-            <div><span>Active employees</span><strong>{activeEmployees}</strong></div>
-            <div><span>Calculated FY target</span><strong>{annualTarget}</strong></div>
+            <div>
+              <span>Active employees</span>
+              <strong>{activeEmployees}</strong>
+            </div>
+            <div>
+              <span>Calculated FY target</span>
+              <strong>{annualTarget}</strong>
+            </div>
           </div>
-          <p>Each monthly total is calculated automatically: target per employee × active employees.</p>
+          <p>
+            Each monthly total is calculated automatically: target per employee
+            × active employees.
+          </p>
           <div className="monthly-target-grid">
             {draft.map((row, index) => (
               <label key={row.month}>
@@ -858,14 +705,26 @@ function MonthlyTargetModal({
                     )
                   }
                 />
-                <small>{monthlyTargetForEmployees(row.month, activeEmployees, draft)} total</small>
+                <small>
+                  {monthlyTargetForEmployees(row.month, activeEmployees, draft)}{" "}
+                  total
+                </small>
               </label>
             ))}
           </div>
           {error && <div className="form-error">{error}</div>}
           <div className="form-actions">
-            <button type="button" className="outline-btn" onClick={onClose} disabled={busy}>CANCEL</button>
-            <button className="primary-btn" disabled={busy}>{busy ? "SAVING…" : "SAVE TARGETS"}</button>
+            <button
+              type="button"
+              className="outline-btn"
+              onClick={onClose}
+              disabled={busy}
+            >
+              CANCEL
+            </button>
+            <button className="primary-btn" disabled={busy}>
+              {busy ? "SAVING…" : "SAVE TARGETS"}
+            </button>
           </div>
         </div>
       </form>
@@ -879,9 +738,11 @@ function filterDashboardReports(
   reports: ESOReport[],
   mode: DashboardPeriodMode,
   offset: number,
+  plantId?: string,
 ) {
   const { start, end } = dashboardPeriodBounds(mode, offset);
   return reports.filter((item) => {
+    if (plantId && item.plantId !== plantId) return false;
     const created = localDateKey(item.createdAt);
     return created >= start && created < end;
   });
@@ -908,10 +769,7 @@ function dashboardPeriodBounds(mode: DashboardPeriodMode, offset: number) {
   return { start, end: `${startYear + 1}-10-01` };
 }
 
-function formatDashboardPeriodLabel(
-  mode: DashboardPeriodMode,
-  offset: number,
-) {
+function formatDashboardPeriodLabel(mode: DashboardPeriodMode, offset: number) {
   const { start: startKey, end: endKeyExclusive } = dashboardPeriodBounds(
     mode,
     offset,
@@ -928,8 +786,7 @@ function formatDashboardPeriodLabel(
       year: "numeric",
     });
   }
-  const
-    startLabel = start.toLocaleDateString("en-US", {
+  const startLabel = start.toLocaleDateString("en-US", {
       timeZone: "UTC",
       month: "short",
       day: "numeric",
@@ -948,14 +805,6 @@ function periodTargetLabel(mode: DashboardPeriodMode) {
     : mode === "month"
       ? "Monthly target"
       : "Annual target";
-}
-
-function periodHealthSubtitle(mode: DashboardPeriodMode) {
-  return mode === "week"
-    ? "Weekly exceptions and momentum"
-    : mode === "month"
-      ? "Monthly exceptions and momentum"
-      : "Fiscal year exceptions and momentum";
 }
 
 function DashboardPeriodPicker({
@@ -1009,60 +858,6 @@ function DashboardPeriodPicker({
   );
 }
 
-function ExecutiveKpi({
-  label,
-  value,
-  context,
-  tone,
-  onClick,
-}: {
-  label: string;
-  value: number;
-  context: string;
-  tone: "blue" | "orange" | "purple" | "green";
-  onClick: () => void;
-}) {
-  return (
-    <button
-      type="button"
-      className={`executive-kpi executive-${tone}`}
-      onClick={onClick}
-    >
-      <span>{label}</span>
-      <strong>{value}</strong>
-      <small>{context}</small>
-    </button>
-  );
-}
-
-function ExecutiveHealthRow({
-  label,
-  value,
-  progress,
-  tone,
-  onClick,
-}: {
-  label: string;
-  value: string;
-  progress: number;
-  tone: "blue" | "green" | "red";
-  onClick: () => void;
-}) {
-  return (
-    <button
-      type="button"
-      className={`executive-health-row executive-${tone}`}
-      onClick={onClick}
-    >
-      <span>{label}</span>
-      <b>{value}</b>
-      <i aria-hidden="true">
-        <em style={{ width: `${Math.min(100, Math.max(0, progress))}%` }} />
-      </i>
-    </button>
-  );
-}
-
 function ExecutiveLeaderRow({
   label,
   name,
@@ -1086,14 +881,21 @@ function ExecutiveLeaderRow({
       disabled={!onClick}
     >
       <span className="executive-leader-rank">
-        {label === "Plant total" ? <ActionBuilding2 size={16} /> : "1"}
+        {label === "Plant total" ? (
+          <ActionBuilding2 size={19} />
+        ) : tone === "green" ? (
+          <Medal size={20} />
+        ) : (
+          <Trophy size={19} />
+        )}
       </span>
       <span className="executive-leader-copy">
         <small>{label}</small>
-        <b data-no-translate>{name}</b>
+        <b data-no-translate={onClick ? true : undefined}>{name}</b>
         {meta && <em>{meta}</em>}
       </span>
       <strong>{value}</strong>
+      <ArrowUpRight size={16} />
     </button>
   );
 }
@@ -1127,76 +929,6 @@ export function TopEmployeeCard({
         <b>{top?.count || 0}</b>
         <small>ESO YTD</small>
       </div>
-    </div>
-  );
-}
-
-export function TopResolverCard({
-  top,
-  onClick,
-}: {
-  top: ResolverStat | null;
-  onClick?: () => void;
-}) {
-  return (
-    <div
-      className={`top-employee-card top-resolver-card ${onClick ? "clickable-kpi" : ""}`}
-      role={onClick ? "button" : undefined}
-      tabIndex={onClick ? 0 : undefined}
-      onClick={onClick}
-      onKeyDown={(e) => {
-        if (onClick && (e.key === "Enter" || e.key === " ")) onClick();
-      }}
-    >
-      <div className="top-employee-icon top-resolver-icon">
-        <Wrench size={26} />
-      </div>
-      <div className="top-employee-copy">
-        <span>TOP ESO RESOLVER YTD</span>
-        <strong>{top?.name || "No resolutions yet"}</strong>
-        {top && (
-          <em>
-            {top.role}
-            {top.employeeId ? ` • ID ${top.employeeId}` : ""}
-          </em>
-        )}
-      </div>
-      <div className="top-employee-score">
-        <b>{top?.resolvedYtd || 0}</b>
-        <small>RESOLVED YTD</small>
-      </div>
-    </div>
-  );
-}
-
-export function StatCard({
-  label,
-  value,
-  color,
-  icon,
-  onClick,
-}: {
-  label: string;
-  value: number;
-  color: string;
-  icon: React.ReactNode;
-  onClick?: () => void;
-}) {
-  return (
-    <div
-      className={`stat-card ${color} ${onClick ? "clickable-kpi" : ""}`}
-      role={onClick ? "button" : undefined}
-      tabIndex={onClick ? 0 : undefined}
-      onClick={onClick}
-      onKeyDown={(e) => {
-        if (onClick && (e.key === "Enter" || e.key === " ")) onClick();
-      }}
-    >
-      <div>
-        <span>{label}</span>
-        <strong>{value}</strong>
-      </div>
-      <div className="stat-icon">{icon}</div>
     </div>
   );
 }
@@ -1252,19 +984,25 @@ export function KpiReportsModal({
 }) {
   return (
     <div className="modal-backdrop">
-      <div className="modal kpi-modal">
+      <div
+        className="modal kpi-modal"
+        role="dialog"
+        aria-modal="true"
+        aria-label={title}
+      >
         <div className="modal-head">
           <div>
             <h2>{title}</h2>
             <span>{reports.length} records</span>
           </div>
-          <button onClick={onClose}>
+          <button aria-label="Close" onClick={onClose}>
             <X />
           </button>
         </div>
         <div className="modal-body">
           <ReportsTable
             title={title}
+            adminFilters
             reports={reports}
             users={users}
             onOpen={onOpen}
@@ -1368,7 +1106,12 @@ export function TrackingInsights({
               </h3>
               <span>Who reported the most ESO opportunities</span>
             </div>
-            <button className="outline-small leaderboard-view-all" onClick={() => setLeaderboardView("reporters")}>VIEW ALL</button>
+            <button
+              className="outline-small leaderboard-view-all"
+              onClick={() => setLeaderboardView("reporters")}
+            >
+              VIEW ALL
+            </button>
           </div>
           {tracking.reporterLeaderboard.length === 0 ? (
             <div className="empty">No ESO reports recorded yet.</div>
@@ -1383,8 +1126,7 @@ export function TrackingInsights({
                   title={`Show ESO reported by ${r.name}`}
                   onClick={() => openReporter(r)}
                   onKeyDown={(e) => {
-                    if (e.key === "Enter" || e.key === " ")
-                      openReporter(r);
+                    if (e.key === "Enter" || e.key === " ") openReporter(r);
                   }}
                 >
                   <div className={`resolver-rank rank-${i + 1}`}>{i + 1}</div>
@@ -1416,7 +1158,12 @@ export function TrackingInsights({
               </h3>
               <span>Who completed assigned corrective-action tasks</span>
             </div>
-            <button className="outline-small leaderboard-view-all" onClick={() => setLeaderboardView("resolvers")}>VIEW ALL</button>
+            <button
+              className="outline-small leaderboard-view-all"
+              onClick={() => setLeaderboardView("resolvers")}
+            >
+              VIEW ALL
+            </button>
           </div>
           {tracking.resolverLeaderboard.length === 0 ? (
             <div className="empty">No resolved ESO tasks recorded yet.</div>
@@ -1431,8 +1178,7 @@ export function TrackingInsights({
                   title={`Show ESO resolved by ${r.name}`}
                   onClick={() => openResolver(r)}
                   onKeyDown={(e) => {
-                    if (e.key === "Enter" || e.key === " ")
-                      openResolver(r);
+                    if (e.key === "Enter" || e.key === " ") openResolver(r);
                   }}
                 >
                   <div className={`resolver-rank rank-${i + 1}`}>{i + 1}</div>
@@ -1525,28 +1271,78 @@ function FullLeaderboardModal({
       <div className="modal leaderboard-modal">
         <div className="modal-head">
           <div>
-            <h2>{kind === "reporters" ? "All ESO Reporters" : "All ESO Resolvers"}</h2>
-            <span>{year} YTD • {rows.length} employees</span>
+            <h2>
+              {kind === "reporters" ? "All ESO Reporters" : "All ESO Resolvers"}
+            </h2>
+            <span>
+              {year} YTD • {rows.length} employees
+            </span>
           </div>
-          <button aria-label="Close" onClick={onClose}><X /></button>
+          <button aria-label="Close" onClick={onClose}>
+            <X />
+          </button>
         </div>
         <div className="leaderboard-modal-body">
-          <label className="leaderboard-search"><Search size={18}/><input value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Search employees…" /></label>
+          <label className="leaderboard-search">
+            <Search size={18} />
+            <input
+              value={query}
+              onChange={(e) => setQuery(e.target.value)}
+              placeholder="Search employees…"
+            />
+          </label>
           <div className="full-leaderboard-list">
             {filtered.map((row, index) => {
-              const reporter = row as ReporterStat, resolver = row as ResolverStat;
-              const ytd = kind === "reporters" ? reporter.reportedYtd : resolver.resolvedYtd;
-              const month = kind === "reporters" ? reporter.reportedThisMonth : resolver.resolvedThisMonth;
-              return <button className="full-leaderboard-row" key={row.id} onClick={() => kind === "reporters" ? onReporter(reporter) : onResolver(resolver)}>
-                <span className={`resolver-rank rank-${Math.min(index + 1, 3)}`}>{index + 1}</span>
-                <span className="resolver-person"><b data-no-translate>{row.name}</b><span>{row.department} • {row.role}{row.employeeId ? ` • ID ${row.employeeId}` : ""}</span></span>
-                <span className="resolver-metric"><strong>{ytd}</strong><span>{kind === "reporters" ? "Reported YTD" : "Resolved YTD"}</span></span>
-                <span className="resolver-metric"><strong>{month}</strong><span>This month</span></span>
-                <ChevronRight size={18}/>
-              </button>;
+              const reporter = row as ReporterStat,
+                resolver = row as ResolverStat;
+              const ytd =
+                kind === "reporters"
+                  ? reporter.reportedYtd
+                  : resolver.resolvedYtd;
+              const month =
+                kind === "reporters"
+                  ? reporter.reportedThisMonth
+                  : resolver.resolvedThisMonth;
+              return (
+                <button
+                  className="full-leaderboard-row"
+                  key={row.id}
+                  onClick={() =>
+                    kind === "reporters"
+                      ? onReporter(reporter)
+                      : onResolver(resolver)
+                  }
+                >
+                  <span
+                    className={`resolver-rank rank-${Math.min(index + 1, 3)}`}
+                  >
+                    {index + 1}
+                  </span>
+                  <span className="resolver-person">
+                    <b data-no-translate>{row.name}</b>
+                    <span>
+                      {row.department} • {row.role}
+                      {row.employeeId ? ` • ID ${row.employeeId}` : ""}
+                    </span>
+                  </span>
+                  <span className="resolver-metric">
+                    <strong>{ytd}</strong>
+                    <span>
+                      {kind === "reporters" ? "Reported YTD" : "Resolved YTD"}
+                    </span>
+                  </span>
+                  <span className="resolver-metric">
+                    <strong>{month}</strong>
+                    <span>This month</span>
+                  </span>
+                  <ChevronRight size={18} />
+                </button>
+              );
             })}
           </div>
-          {!filtered.length && <div className="empty">No matching employees.</div>}
+          {!filtered.length && (
+            <div className="empty">No matching employees.</div>
+          )}
         </div>
       </div>
     </div>
@@ -1805,7 +1601,10 @@ export function PlantYearSummary({
       : reports,
     activeUsers = scopedUsers.filter((u) => u.active),
     yearReports = scopedReports.filter((r) => inCurrentFY(r.createdAt)),
-    target = annualTargetForEmployees(activeUsers.length, tracking?.monthlyTargets),
+    target = annualTargetForEmployees(
+      activeUsers.length,
+      tracking?.monthlyTargets,
+    ),
     reported = summary?.plantReported ?? yearReports.length,
     closed =
       summary?.plantClosed ??
@@ -2080,4 +1879,3 @@ function useHistoryAction(getHistory: HistoryLoader) {
     ) : null,
   };
 }
-

@@ -176,6 +176,8 @@ async function main(){
   me.role='employee';const route=load('app/api/reports/history/route.ts');
   const response=await route.GET(new Request('http://test/api/reports/history?id='+id(100)));assert.equal(response.status,200);
   const query=calls.find(c=>c.table==='eso_reports');
+  const assigned=calls.find(c=>c.table==='eso_reports'&&c.fields.includes('!inner'));
+  for(const [key,value] of [['company_id',me.company_id],['plant_id',me.plant_id],['maintenance_tasks.assigned_to',me.id],['id',id(100)]])assert.ok(assigned.ops.some(o=>o[0]==='eq'&&o[1]===key&&o[2]===value));
   for(const [key,value] of [['company_id',me.company_id],['plant_id',me.plant_id],['reporter_id',me.id],['id',id(100)]])assert.ok(query.ops.some(o=>o[0]==='eq'&&o[1]===key&&o[2]===value));
   const before=calls.length;
   assert.equal((await route.GET(new Request('http://test/api/reports/history?id=bad'))).status,400);assert.equal(calls.length,before);
@@ -200,6 +202,25 @@ async function main(){
   assert.equal((await route.POST(req('POST',{action:'start',eventId:id(500)}))).status,503);
  });
  await record('missing migration fails closed and does not write directly','control',async()=>{rpcError={code:'PGRST202',message:'Missing RPC'};const res=await mutate('take');assert.equal(res.status,503);assert.equal(calls.filter(x=>['insert','upsert','update','delete'].includes(x.method)).length,0);});
+ await record('assigned employee can comment, start and complete but cannot reject or take','control',async()=>{
+   me.role='employee';r.status='in_progress';r.maintenance_tasks=[{assigned_to:me.id,status:'in_progress'}];
+   assert.equal((await mutate('comment',{note:'  '})).status,400);
+   assert.equal((await mutate('comment',{note:'Update'})).status,200);
+   assert.ok(calls.some(c=>c.name==='eso_update_v629'&&c.args.p_data.note==='Update'));
+   assert.equal((await mutate('complete',{correctiveAction:'Done'})).status,200);
+   assert.equal((await mutate('reject',{note:'No'})).status,403);
+   assert.equal((await mutate('take')).status,403);
+   r.maintenance_tasks[0].assigned_to=id(5);
+   assert.equal((await mutate('comment',{note:'Denied'})).status,404);
+ });
+ await record('employee can submit a text observation and management can reject with reason','control',async()=>{
+   me.role='employee';
+   assert.equal((await load('lib/eso-mutations.ts').mutateReport(req('POST',{action:'observation',description:'Clean work area'}),'create')).status,200);
+   assert.ok(calls.some(c=>c.name==='eso_update_v629'&&c.args.p_action==='observation'));
+   me.role='management';
+   assert.equal((await mutate('reject')).status,400);
+   assert.equal((await mutate('reject',{note:'Unrelated'})).status,200);
+ });
  await record('resolver cannot steal assigned task or assign to somebody else','control',async()=>{r.maintenance_tasks=[{assigned_to:id(2)}];assert.equal((await mutate('take')).status,403);assert.equal((await mutate('assign',{assignedTo:id(2)})).status,403);assert.equal(calls.filter(x=>x.type==='rpc').length,0);});
  await record('resolver cannot complete another worker task or reopen closed ESO','control',async()=>{r.maintenance_tasks=[{assigned_to:id(2)}];assert.equal((await mutate('complete',{correctiveAction:'Test'})).status,403);r.status='closed';assert.equal((await mutate('take')).status,409);});
  await record('stale client version rejected before storage/RPC','control',async()=>{me.role='management';assert.equal((await mutate('edit',{version:1,description:'Stale edit'})).status,409);assert.equal(calls.filter(x=>x.type==='rpc'||x.type==='upload').length,0);});

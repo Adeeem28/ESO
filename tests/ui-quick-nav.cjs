@@ -3,10 +3,10 @@ const {chromium}=require('playwright'),assert=require('node:assert/strict');
 for(const role of ['Employee','Maintenance','Supervisor','Management','Admin','Super Admin']){
  const page=await browser.newPage({viewport:{width:390,height:844},serviceWorkers:'block'});const user={id:'u1',name:'Test User',employeeId:'100',department:'Operations',role,active:true,annualTarget:12,plantId:'p1',companyId:'c1'};
  await page.route('**/api/**',route=>route.fulfill({contentType:'application/json',body:JSON.stringify(new URL(route.request().url()).pathname==='/api/data'?{currentUser:user,users:[user],reports:[],locations:[],departments:[],plants:[],corporatePlants:[]}:{reports:[],notifications:[],events:[]})}));
- await page.goto('http://localhost:3250');const nav=page.locator('.mobile-quick-nav');await nav.waitFor();
+ await page.goto(process.env.TEST_URL||'http://localhost:3250');const nav=page.locator('.mobile-quick-nav');await nav.waitFor();
  assert.equal(await nav.locator('.quick-tab-chevron').count(),0);
- assert.deepEqual(await nav.locator('.quick-tab>span').allTextContents(),['Home','My ESO','Report','Voice of Employee','Administration']);
- const viewAll=['Management','Admin','Super Admin'].includes(role),admin=['Admin','Super Admin'].includes(role),maintain=role!=='Employee';
+ assert.deepEqual(await nav.locator('.quick-tab>span').allTextContents(),['Home','My ESO','Report','Voice','Tools']);
+ const viewAll=['Management','Admin','Super Admin'].includes(role),admin=['Admin','Super Admin'].includes(role),maintain=true;
  for(const [index,expected]of [[1,[true,true,viewAll,viewAll,true]],[3,[true,true,viewAll]],[4,[role==='Super Admin',admin,admin,admin,maintain]]]){
   await nav.locator('.quick-tab').nth(index).click();
   assert.deepEqual(await nav.locator('.quick-panel-items button').evaluateAll(bs=>bs.map(b=>!b.disabled)),expected);

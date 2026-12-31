@@ -1,12 +1,10 @@
 export const TIME_ZONE = "Europe/Sarajevo";
+const sarajevoDate = new Intl.DateTimeFormat("en-US", {
+  timeZone: TIME_ZONE, year: "numeric", month: "2-digit", day: "2-digit",
+});
 export function localParts(value: Date | string) {
   const d = value instanceof Date ? value : new Date(value),
-    parts = new Intl.DateTimeFormat("en-US", {
-      timeZone: TIME_ZONE,
-      year: "numeric",
-      month: "2-digit",
-      day: "2-digit",
-    }).formatToParts(d),
+    parts = sarajevoDate.formatToParts(d),
     get = (t: string) => Number(parts.find((p) => p.type === t)?.value || 0);
   return { year: get("year"), month: get("month"), day: get("day") };
 }

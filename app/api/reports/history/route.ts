@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { db, sessionUser, scopePlant, roleName } from "@/lib/server";
 import { fetchAll } from "@/lib/pagination";
-import { REPORT_SELECT } from "@/lib/report-select";
+import { REPORT_SELECT, reportSelection } from "@/lib/report-select";
 import { mapReports } from "@/lib/report-mapping";
 
 // Legacy workspaces/drilldowns request their history explicitly; bootstrap never calls this.
@@ -24,7 +24,25 @@ export async function GET(request: Request) {
   );
   if (me.role === "employee") query = query.eq("reporter_id", me.id);
   if (id) query = query.eq("id", id);
-  const [rows, people] = await Promise.all([
+  else query = query.not("status", "eq", "rejected");
+  // Separate inner join so an employee sees only their own tasks, never other workers' queues.
+  const assigned =
+    me.role === "employee"
+      ? scopePlant(
+          db
+            .from("eso_reports")
+            .select(reportSelection(true))
+            .eq("company_id", me.company_id)
+            .eq("reclassified_to_voe", false)
+            .eq("maintenance_tasks.assigned_to", me.id),
+          me,
+        )
+      : null;
+  if (assigned) {
+    if (id) assigned.eq("id", id);
+    else assigned.in("status", ["assigned", "in_progress", "waiting"]);
+  }
+  const [rows, people, tasks] = await Promise.all([
     fetchAll(query.order("reported_at", { ascending: false }).order("id")),
     fetchAll(
       scopePlant(
@@ -35,8 +53,13 @@ export async function GET(request: Request) {
         me,
       ).order("id"),
     ),
+    assigned
+      ? fetchAll(
+          assigned.order("reported_at", { ascending: false }).order("id"),
+        )
+      : { data: [], error: null },
   ]);
-  if (rows.error || people.error)
+  if (rows.error || people.error || tasks.error)
     return NextResponse.json(
       { error: "Could not load report history. Please retry." },
       { status: 503 },
@@ -47,7 +70,25 @@ export async function GET(request: Request) {
     role: roleName(u.role),
   }));
   return NextResponse.json(
-    { reports: mapReports(rows.data || [], users, me.id) },
+    {
+      reports: mapReports(
+        [
+          ...new Map(
+            [
+              ...(rows.data || []),
+              ...(tasks.data || []).filter((row) => {
+                const t = Array.isArray(row.maintenance_tasks)
+                  ? row.maintenance_tasks[0]
+                  : row.maintenance_tasks;
+                return t?.assigned_to === me.id;
+              }),
+            ].map((r) => [r.id, r]),
+          ).values(),
+        ],
+        users,
+        me.id,
+      ),
+    },
     { headers: { "Cache-Control": "private, no-store" } },
   );
 }

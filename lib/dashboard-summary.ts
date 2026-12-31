@@ -13,7 +13,7 @@ export async function dashboardSummary(me: any, plants: Array<{ id: string }>) {
           head: true,
         })
         .eq("company_id", me.company_id)
-        .eq("reclassified_to_voe", false),
+        .eq("reclassified_to_voe", false).not("status","eq","rejected"),
       me,
     );
     if (me.role === "employee") q = q.eq("reporter_id", me.id);

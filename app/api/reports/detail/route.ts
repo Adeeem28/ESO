@@ -1,37 +1,153 @@
-import { NextRequest, NextResponse } from 'next/server';
-import { db,sessionUser } from '@/lib/server';
-import { scopedReport } from '@/lib/eso-mutations';
-import { canEditReport,canEditCompletion,canResolve,isAdmin } from '@/lib/eso-policy';
-export async function GET(req:NextRequest) {
- const me:any=await sessionUser();if(!me)return NextResponse.json({error:'Unauthorized'},{status:401});
- try {
-  const r=await scopedReport(me,req.nextUrl.searchParams.get('reportId')||'');
-  if(!r)return NextResponse.json({error:'ESO not found'},{status:404});
-  const t=Array.isArray(r.maintenance_tasks)?r.maintenance_tasks[0]:r.maintenance_tasks;
-  let aq=db.from('eso_audit_events').select('id,actor_id,action,old_values,new_values,created_at,employees(first_name,last_name)').eq('company_id',me.company_id).eq('plant_id',r.plant_id).eq('eso_report_id',r.id).order('id',{ascending:false}).limit(30);
-  const before=req.nextUrl.searchParams.get('before');if(before&&/^\d+$/.test(before))aq=aq.lt('id',before);
-  const [photos,extra,audit,history]=await Promise.all([
-   db.from('eso_attachments').select('id,storage_path,file_name,attachment_type,created_at,removed_at').eq('company_id',me.company_id).eq('plant_id',r.plant_id).eq('eso_report_id',r.id).is('removed_at',null).order('created_at'),
-   db.from('eso_additional_locations').select('location_id,locations:locations!eso_additional_locations_location_id_fkey(name)').eq('company_id',me.company_id).eq('plant_id',r.plant_id).eq('eso_report_id',r.id),aq,
-   db.from('eso_status_history').select('id,old_status,new_status,changed_by,note,changed_at,employees(first_name,last_name)').eq('company_id',me.company_id).eq('plant_id',r.plant_id).eq('eso_report_id',r.id).order('changed_at',{ascending:false}).limit(30)
-  ]);
-  if([photos,extra,audit,history].some(result=>result.error))return NextResponse.json({error:'Could not load photos and audit. Check the V6.2.2 database migration.'},{status:503});
-  const visiblePhotos=(photos.data||[]).filter((p:any)=>!p.removed_at);
-  const paths=visiblePhotos.map((p:any)=>p.storage_path);
-  const signed=paths.length?await db.storage.from('eso-attachments').createSignedUrls(paths,3600):null;
-  if(signed?.error)throw new Error(signed.error.message);
-  const urls=new Map((signed?.data||[]).map(p=>[p.path,p.signedUrl]));
-  const completed=['completed','closed'].includes(r.status),unassigned=!t?.assigned_to,available=unassigned||t?.assigned_to===me.id||isAdmin(me.role);
-  const completedAt=t?.completed_at||r.completed_at;
-  const completionTime=completedAt?new Date(completedAt).getTime():NaN;
-  const mappedPhotos=visiblePhotos.map((p:any)=>{
-   // Some V6.1.5 records were saved with every upload labelled `report`.
-   // Once the report was completed, uploads created at/after completion are
-   // the After photos and should be displayed in that group.
-   const createdTime=new Date(p.created_at).getTime();
-   const type=p.attachment_type==='completion'||(p.attachment_type==='report'&&Number.isFinite(completionTime)&&createdTime>=completionTime)?'completion':p.attachment_type;
-   return {id:p.id,name:p.file_name,type,url:urls.get(p.storage_path)};
-  });
-  return NextResponse.json({report:r,task:t||null,additionalLocations:extra.data||[],photos:mappedPhotos,audit:audit.data||[],nextBefore:audit.data?.length===30?String(audit.data[29].id):null,legacyHistory:history.data||[],permissions:{edit:canEditReport(me,r),editCompletion:completed&&canEditCompletion(me,r,t),take:!completed&&!r.reclassified_to_voe&&canResolve(me.role)&&unassigned,start:!completed&&!r.reclassified_to_voe&&canResolve(me.role)&&t?.assigned_to===me.id&&t?.status==='assigned',complete:!completed&&!r.reclassified_to_voe&&canResolve(me.role)&&available}},{headers:{'Cache-Control':'private, no-store'}});
- } catch(e:any){return NextResponse.json({error:e.message||'Could not load ESO detail'},{status:400});}
+import { NextRequest, NextResponse } from "next/server";
+import { db, sessionUser } from "@/lib/server";
+import { scopedReport } from "@/lib/eso-mutations";
+import {
+  assignedTask,
+  canEditReport,
+  canEditCompletion,
+  canResolve,
+  isAdmin,
+} from "@/lib/eso-policy";
+export async function GET(req: NextRequest) {
+  const me: any = await sessionUser();
+  if (!me) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+  try {
+    const r = await scopedReport(
+      me,
+      req.nextUrl.searchParams.get("reportId") || "",
+    );
+    if (!r)
+      return NextResponse.json({ error: "ESO not found" }, { status: 404 });
+    const t = Array.isArray(r.maintenance_tasks)
+      ? r.maintenance_tasks[0]
+      : r.maintenance_tasks;
+    let aq = db
+      .from("eso_audit_events")
+      .select(
+        "id,actor_id,action,old_values,new_values,created_at,employees(first_name,last_name)",
+      )
+      .eq("company_id", me.company_id)
+      .eq("plant_id", r.plant_id)
+      .eq("eso_report_id", r.id)
+      .order("id", { ascending: false })
+      .limit(30);
+    const before = req.nextUrl.searchParams.get("before");
+    if (before && /^\d+$/.test(before)) aq = aq.lt("id", before);
+    const [photos, extra, audit, history] = await Promise.all([
+      db
+        .from("eso_attachments")
+        .select(
+          "id,storage_path,file_name,attachment_type,created_at,removed_at",
+        )
+        .eq("company_id", me.company_id)
+        .eq("plant_id", r.plant_id)
+        .eq("eso_report_id", r.id)
+        .is("removed_at", null)
+        .order("created_at"),
+      db
+        .from("eso_additional_locations")
+        .select(
+          "location_id,locations:locations!eso_additional_locations_location_id_fkey(name)",
+        )
+        .eq("company_id", me.company_id)
+        .eq("plant_id", r.plant_id)
+        .eq("eso_report_id", r.id),
+      aq,
+      db
+        .from("eso_status_history")
+        .select(
+          "id,old_status,new_status,changed_by,note,changed_at,employees(first_name,last_name)",
+        )
+        .eq("company_id", me.company_id)
+        .eq("plant_id", r.plant_id)
+        .eq("eso_report_id", r.id)
+        .order("changed_at", { ascending: false })
+        .limit(30),
+    ]);
+    if ([photos, extra, audit, history].some((result) => result.error))
+      return NextResponse.json(
+        {
+          error:
+            "Could not load photos and audit. Check the V6.2.2 database migration.",
+        },
+        { status: 503 },
+      );
+    const visiblePhotos = (photos.data || []).filter((p: any) => !p.removed_at);
+    const paths = visiblePhotos.map((p: any) => p.storage_path);
+    const signed = paths.length
+      ? await db.storage.from("eso-attachments").createSignedUrls(paths, 3600)
+      : null;
+    if (signed?.error) throw new Error(signed.error.message);
+    const urls = new Map(
+      (signed?.data || []).map((p) => [p.path, p.signedUrl]),
+    );
+    const completed = ["completed", "closed"].includes(r.status),
+      unassigned = !t?.assigned_to,
+      available = unassigned || t?.assigned_to === me.id || isAdmin(me.role);
+    const completedAt = t?.completed_at || r.completed_at;
+    const completionTime = completedAt ? new Date(completedAt).getTime() : NaN;
+    const rejected = r.status === "rejected",
+      own =
+        assignedTask(me, r) &&
+        ["assigned", "in_progress", "waiting"].includes(t.status) &&
+        ["assigned", "in_progress", "waiting"].includes(r.status);
+    const mappedPhotos = visiblePhotos.map((p: any) => {
+      // Some V6.1.5 records were saved with every upload labelled `report`.
+      // Once the report was completed, uploads created at/after completion are
+      // the After photos and should be displayed in that group.
+      const createdTime = new Date(p.created_at).getTime();
+      const type =
+        p.attachment_type === "completion" ||
+        (p.attachment_type === "report" &&
+          Number.isFinite(completionTime) &&
+          createdTime >= completionTime)
+          ? "completion"
+          : p.attachment_type;
+      return {
+        id: p.id,
+        name: p.file_name,
+        type,
+        url: urls.get(p.storage_path),
+      };
+    });
+    return NextResponse.json(
+      {
+        report: r,
+        task: t || null,
+        additionalLocations: extra.data || [],
+        photos: mappedPhotos,
+        audit: audit.data || [],
+        nextBefore:
+          audit.data?.length === 30 ? String(audit.data[29].id) : null,
+        legacyHistory: history.data || [],
+        permissions: {
+          edit: canEditReport(me, r),
+          editCompletion: completed && canEditCompletion(me, r, t),
+          reject:
+            !rejected &&
+            !r.reclassified_to_voe &&
+            (isAdmin(me.role) || me.role === "management"),
+          comment: own && !r.reclassified_to_voe,
+          take:
+            !rejected &&
+            !completed &&
+            !r.reclassified_to_voe &&
+            canResolve(me.role) &&
+            unassigned,
+          start: own && !r.reclassified_to_voe && t?.status === "assigned",
+          complete:
+            !rejected &&
+            !completed &&
+            !r.reclassified_to_voe &&
+            (own || (canResolve(me.role) && available)),
+        },
+      },
+      { headers: { "Cache-Control": "private, no-store" } },
+    );
+  } catch (e: any) {
+    return NextResponse.json(
+      { error: e.message || "Could not load ESO detail" },
+      { status: 400 },
+    );
+  }
 }

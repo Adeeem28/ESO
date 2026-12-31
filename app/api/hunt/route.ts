@@ -120,15 +120,15 @@ async function loadRows(me: any, year: number) {
         submissionError?.message ||
         "Could not load Hunt statistics.",
     );
-  const submissionRows: any[] = submissions || [];
+  const allSubmissions: any[] = submissions || [];
   const reportIds = Array.from(
-    new Set(submissionRows.map((x) => x.report_id).filter(Boolean)),
+    new Set(allSubmissions.map((x) => x.report_id).filter(Boolean)),
   );
   const reporterIds = Array.from(
     new Set(
       [
         ...(members || []).map((x: any) => x.user_id),
-        ...submissionRows.flatMap((x) => [x.reporter_id, x.reviewed_by]),
+        ...allSubmissions.flatMap((x) => [x.reporter_id, x.reviewed_by]),
       ].filter(Boolean),
     ),
   );
@@ -180,7 +180,8 @@ async function loadRows(me: any, year: number) {
       },
     ]),
   );
-  const reportMap = new Map((reports || []).map((x: any) => [x.id, x]));
+  const reportMap = new Map<string,any>((reports || []).map((x: any) => [x.id, x]));
+  const submissionRows = allSubmissions.filter(row=>reportMap.get(row.report_id)?.status !== "rejected");
   const teamMap = new Map((teams || []).map((x: any) => [x.id, x]));
   const memberships = (members || []).map((m: any) => ({
     ...m,

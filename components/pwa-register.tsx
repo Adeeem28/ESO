@@ -1,5 +1,6 @@
 "use client";
 import {useEffect,useState} from 'react';
+import {createPortal} from 'react-dom';
 import {Download, X, Smartphone} from 'lucide-react';
 type InstallEvent=Event & {prompt:()=>Promise<void>;userChoice:Promise<{outcome:string}>};
 export default function PWARegister(){
@@ -32,12 +33,14 @@ export default function PWARegister(){
   try{await prompt.prompt();const choice=await prompt.userChoice;if(choice.outcome==="accepted")setInstalled(true);setPrompt(null);dismiss();}catch{setInstructions(true);}finally{setBusy(false);}
  };
  if(!offer||installed||!phase)return null;
- return <aside className={`pwa-install-offer pwa-install-${phase}`} role="region" aria-label="Install ESO">
+ const slot = phase === "app" ? document.getElementById("install-slot") : null;
+ const panel = <aside className={`pwa-install-offer pwa-install-${phase}`} role="region" aria-label="Install ESO">
   <button className="pwa-install-close" aria-label="Not now" onClick={dismiss}><X size={18}/></button>
   <Smartphone size={24} aria-hidden="true"/>
   <div><strong>Install ESO</strong><p>Add ESO to your home screen for quick access.</p>
   {instructions&&<p role="status">Open your browser menu and choose Install app or Add to Home Screen. On iPhone, use Safari → Share → Add to Home Screen.</p>}
   <div className="pwa-install-actions"><button className="outline-btn" onClick={dismiss}>Not now</button><button className="primary-btn" disabled={busy} onClick={install}><Download size={17}/>Install app</button></div></div>
  </aside>;
+ return slot ? createPortal(panel,slot) : panel;
 }
 
