@@ -11,7 +11,12 @@ export function reportingRates(
   now = new Date(),
 ) {
   const { today, monthStart, fyStart } = closurePeriodKeys(now);
-  const periods = [monthStart, fyStart].map((start) => ({
+  // Count calendar months inclusively, including months with zero reports.
+  const monthIndex = (key: string) =>
+    Number(key.slice(0, 4)) * 12 + Number(key.slice(5, 7));
+  const fiscalMonths = monthIndex(monthStart) - monthIndex(fyStart) + 1;
+  const periods = [monthStart, fyStart].map((start, index) => ({
+    months: index === 0 ? 1 : fiscalMonths,
     start,
     reported: 0,
     closed: 0,
@@ -32,9 +37,10 @@ export function reportingRates(
   }
   return {
     today,
-    periods: periods.map((p) => ({
+    fiscalMonths,
+    periods: periods.map(({ months, ...p }) => ({
       ...p,
-      contactRate: headcount > 0 ? p.reported / headcount : null,
+      contactRate: headcount > 0 ? p.reported / (headcount * months) : null,
       closureRate: p.reported ? p.closedOfReported / p.reported : null,
     })),
   };

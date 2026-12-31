@@ -34,9 +34,35 @@ test("MTD and fiscal YTD distinguish backlog closures and filter plant, dates an
   });
   assert.equal(year.reported, 3);
   assert.equal(year.closed, 3);
-  assert.equal(year.contactRate, 0.75);
+  assert.equal(result.fiscalMonths, 2);
+  assert.equal(year.contactRate, 0.375);
   assert.equal(year.closureRate, 2 / 3);
   const [empty] = reportingRates([], undefined, 0, now).periods;
   assert.equal(empty.contactRate, null);
   assert.equal(empty.closureRate, null);
+});
+
+test("YTD averages all elapsed fiscal months, including the current month and months without reports", () => {
+  const reports = Array(1488).fill({
+    createdAt: "2026-10-01T09:00Z",
+    status: "Open",
+  });
+  for (const [date, months, mtdReports, ytdReports] of [
+    ["2026-10-01T09:00Z", 1, 1488, 1488],
+    ["2026-12-31T22:59Z", 3, 0, 1488],
+    ["2026-12-31T23:00Z", 4, 0, 1488],
+    ["2027-09-30T21:59Z", 12, 0, 1488],
+    ["2027-09-30T22:00Z", 1, 0, 0],
+  ] as const) {
+    const result = reportingRates(reports, undefined, 285, new Date(date));
+    const [month, year] = result.periods;
+    assert.equal(result.fiscalMonths, months);
+    assert.equal(year.contactRate, ytdReports / (285 * months));
+    assert.equal(month.contactRate, mtdReports / 285);
+    if (months === 3) assert.equal(year.contactRate?.toFixed(2), "1.74");
+  }
+  assert.equal(
+    reportingRates(reports, undefined, 0).periods[1].contactRate,
+    null,
+  );
 });

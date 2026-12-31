@@ -1,0 +1,27 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512">
+  <defs>
+    <radialGradient id="navy" cx="28%" cy="4%" r="110%">
+      <stop stop-color="#193f72"/>
+      <stop offset=".6" stop-color="#0a2142"/>
+      <stop offset="1" stop-color="#051329"/>
+    </radialGradient>
+    <linearGradient id="amber" x2=".38" y2="1">
+      <stop stop-color="#ffb342"/>
+      <stop offset="1" stop-color="#ff7417"/>
+    </linearGradient>
+    <linearGradient id="blue" x1=".7" y1="0" x2=".4" y2="1">
+      <stop stop-color="#65d7ff"/>
+      <stop offset=".7" stop-color="#308bff"/>
+      <stop offset="1" stop-color="#2961fe"/>
+    </linearGradient>
+  </defs>
+  <path fill="url(#navy)" d="M0 0H512V512H0Z"/>
+  <g id="mark">
+    <path fill="url(#amber)" d="M256 46Q334 94 429 100V186L396 216V131Q324 121 256 84Q188 121 116 131V224Q116 357 241 420V457Q82 387 82 224V100Q178 94 256 46Z"/>
+    <path fill="url(#blue)" d="M430 218Q434 382 271 457V420Q378 365 393 253Z"/>
+    <g fill="#fff">
+      <path d="M191 269C151 184 232 144 329 132C329 225 290 273 212 278C226 235 253 197 292 163C240 192 207 227 191 269Z"/>
+      <path d="M156 311L183 288L241 335L365 216L375 226L244 387Z"/>
+    </g>
+  </g>
+</svg>

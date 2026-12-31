@@ -195,6 +195,11 @@ const assert = require("node:assert/strict");
       await metrics.nth(1).locator("td").first().innerText(),
       "1.86",
     );
+    assert.equal(await metrics.nth(1).locator("td").last().innerText(), "0.93");
+    assert.equal(
+      await page.locator(".rates-formula").innerText(),
+      "YTD = 299 ÷ 161 ÷ 2 = 0.93",
+    );
     assert.equal(await metrics.nth(2).locator("td").first().innerText(), "102");
     await page.evaluate(() => window.scrollTo({ top: 0, behavior: "instant" }));
     await page.locator(".mobile-menu").click();

@@ -327,6 +327,12 @@ button {
   margin: 12px 0 0;
   line-height: 1.55;
 }
+.rates-formula {
+  display: block;
+  color: var(--blue);
+  font-variant-numeric: tabular-nums;
+  margin-block: 3px;
+}
 .reporting-rates textarea {
   width: 100%;
   color: inherit;

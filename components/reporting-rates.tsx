@@ -15,7 +15,7 @@ export default function ReportingRates({
   plantName?: string;
   headcount: number;
 }) {
-  const { today, periods } = useMemo(
+  const { today, periods, fiscalMonths } = useMemo(
     () => reportingRates(rows, plantId, headcount),
     [rows, plantId, headcount],
   );
@@ -41,14 +41,12 @@ export default function ReportingRates({
       setFallback(text);
     }
   };
+  const contactRates = periods.map((p) =>
+    p.contactRate === null ? "—" : p.contactRate.toFixed(2),
+  );
   const metrics = [
     ["Reported", periods.map((p) => p.reported)],
-    [
-      "Contact rate",
-      periods.map((p) =>
-        p.contactRate === null ? "—" : p.contactRate.toFixed(2),
-      ),
-    ],
+    ["Contact rate", contactRates],
     ["Closed in period", periods.map((p) => p.closed)],
     ["Closed of reported", periods.map((p) => p.closedOfReported)],
     [
@@ -97,8 +95,20 @@ export default function ReportingRates({
         </tbody>
       </table>
       <p>
-        Contact rate is reports per active employee. Closure rate is the share
-        of reports submitted in the period that are now closed.
+        <span>
+          Contact rate measures reports per active employee. YTD is the monthly
+          average including the current month.
+        </span>
+        {headcount > 0 && (
+          <strong className="rates-formula" data-no-translate>
+            YTD = {periods[1].reported} ÷ {headcount} ÷ {fiscalMonths} ={" "}
+            {contactRates[1]}
+          </strong>
+        )}{" "}
+        <span>
+          Closure rate is the share of reports submitted in the period that are
+          now closed.
+        </span>
       </p>
       {fallback && (
         <textarea
