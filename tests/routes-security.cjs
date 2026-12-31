@@ -159,6 +159,10 @@ async function main(){
   for(const q of reads)assert.ok(q.ops.some(o=>o[0]==='eq'&&o[1]==='company_id'&&o[2]===me.company_id),q.table);
   assert.ok(calls.some(x=>x.type==='rpc'&&x.name==='eso_metrics_v628'&&x.args.p_actor===me.id));
   const reports=reads.find(x=>x.table==='eso_reports'&&x.fields.includes('eso_attachments'));
+  const lastLocation=reads.find(x=>x.table==='eso_reports'&&x.fields==='location_id');
+  assert.ok(lastLocation.ops.some(o=>o[0]==='eq'&&o[1]==='reporter_id'&&o[2]===me.id));
+  assert.ok(lastLocation.ops.some(o=>o[0]==='order'&&o[1]==='reported_at'&&o[2].ascending===false));
+  assert.ok(lastLocation.ops.some(o=>o[0]==='limit'&&o[1]===1));
   assert.ok(reports.ops.some(o=>o[0]==='eq'&&o[1]==='reporter_id'&&o[2]===me.id));
   assert.ok(!reports.fields.includes('storage_path'));
   assert.ok(reports.ops.some(o=>o[0]==='limit'&&o[1]===10),'bootstrap is bounded to ten full reports');

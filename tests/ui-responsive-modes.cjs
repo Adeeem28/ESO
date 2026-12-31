@@ -5,7 +5,7 @@ const errors=[];page.on('pageerror',e=>errors.push(e.message));
 const user={id:'u1',name:'Test Admin',employeeId:'100',department:'Operations',role:'Super Admin',active:true,annualTarget:12,plantId:'p1',companyId:'c1'};
 await page.route('**/api/**',route=>{const path=new URL(route.request().url()).pathname;const data=path==='/api/data'?{currentUser:user,users:[user],reports:[],locations:[],departments:[],plants:[],corporatePlants:[]}:path==='/api/reports/list'?{reports:[],total:0,page:1,pageSize:50}:{reports:[],notifications:[],events:[]};return route.fulfill({contentType:'application/json',body:JSON.stringify(data)})});
 await page.goto(process.env.TEST_URL||'http://localhost:3250');await page.locator('.app-shell').waitFor();
-for(const name of ['Dashboard','Report ESO','All ESO Reports','Data & Reports','Submit Voice','Voice of Employee','Departments','Locations']){
+for(const name of ['Dashboard','Report ESO','Gemba Walk','All ESO Reports','Data & Reports','Submit Voice','Voice of Employee','Departments','Locations']){
  await page.setViewportSize({width:1440,height:950});await page.locator('.sidebar .nav-btn').filter({hasText:new RegExp('^'+name.replace('&','&')+'$')}).click();
  await page.locator('.page-title h1').first().waitFor();
  const baseline={};

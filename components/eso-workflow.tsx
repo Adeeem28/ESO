@@ -1,4 +1,5 @@
 "use client";
+import LocationPicker from "./location-picker";
 import { LocalizedText } from "./i18n";
 import LocalizedDate from "./localized-date";
 import {
@@ -268,6 +269,7 @@ function PhotoPicker({
   );
 }
 function LocationFields({
+  recent,
   optional = false,
   locations,
   primary,
@@ -276,6 +278,7 @@ function LocationFields({
   additional,
   setAdditional,
 }: {
+  recent?: string | null;
   optional?: boolean;
   locations: Location[];
   primary: string;
@@ -308,50 +311,21 @@ function LocationFields({
   };
   return (
     <>
-      <label>
-        <span>
-          Primary location
-          {optional && (
-            <>
-              {" "}
-              <small>(optional)</small>
-            </>
-          )}
-        </span>
-        <select
-          aria-label="Location"
-          required={!optional}
-          value={primary}
-          onChange={(e) => choose(e.target.value)}
-        >
-          <option value="">Select location</option>
-          {available.map((l) => (
-            <option key={l.id} value={l.id}>
-              {l.plantName ? `${l.plantName} • ` : ""}
-              {l.name}
-            </option>
-          ))}
-        </select>
-      </label>
+      <LocationPicker
+        options={available}
+        value={primary}
+        optional={optional}
+        recent={recent}
+        onChange={choose}
+      />
       {primary && extras.length > 0 && (
-        <label>
-          Secondary location <small>(optional)</small>
-          <select
-            aria-label="Secondary location"
-            value={additional[0] || ""}
-            onChange={(e) =>
-              setAdditional(e.target.value ? [e.target.value] : [])
-            }
-          >
-            <option value="">No secondary location</option>
-            {extras.map((l) => (
-              <option key={l.id} value={l.id}>
-                {l.plantName ? `${l.plantName} • ` : ""}
-                {l.name}
-              </option>
-            ))}
-          </select>
-        </label>
+        <LocationPicker
+          secondary
+          optional
+          options={extras}
+          value={additional[0] || ""}
+          onChange={(id) => setAdditional(id ? [id] : [])}
+        />
       )}
     </>
   );
@@ -370,8 +344,18 @@ export function ReportEntry({
   detail?: any;
   onCancel?: () => void;
 }) {
+  const recent = detail
+    ? undefined
+    : locations.find(
+        (l) =>
+          l.id === user.lastLocationId &&
+          l.active !== false &&
+          (user.role === "Super Admin" || l.plantId === user.plantId),
+      )?.id;
   const r = detail?.report,
-    [primary, setPrimary] = useState(r ? r.location_id || "" : ""),
+    [primary, setPrimary] = useState<string>(
+      r ? r.location_id || "" : recent || "",
+    ),
     [additional, setAdditional] = useState<string[]>(
       (detail?.additionalLocations || []).map((l: any) => l.location_id),
     ),
@@ -408,6 +392,10 @@ export function ReportEntry({
   const submit = async (e: FormEvent) => {
     e.preventDefault();
     if (busy || processing) return;
+    if (!observation && !primary) {
+      setError("Select location");
+      return;
+    }
     if (quickResolve && (!files.length || !afterFiles.length)) {
       setError(
         "Add at least one before photo and one after photo for a quick resolution.",
@@ -523,6 +511,7 @@ export function ReportEntry({
       )}
       <fieldset disabled={busy}>
         <LocationFields
+          recent={recent}
           optional={observation}
           locations={locations}
           primary={primary}

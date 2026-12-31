@@ -21,6 +21,7 @@ import {
   Bell,
   ChevronRight,
   ClipboardList,
+  ClipboardCheck,
   Database,
   Download,
   FileText,
@@ -486,6 +487,13 @@ export default function ESOApp({ companyCode }: { companyCode?: string } = {}) {
               active={view === "hunt"}
               onClick={() => go("hunt")}
             />
+            <div className="nav-section gemba-section">Checklists</div>
+            <Nav
+              icon={<ClipboardCheck size={17} />}
+              label="Gemba Walk"
+              active={view === "gemba"}
+              onClick={() => go("gemba")}
+            />
             <div className="nav-section voe-section">VOICE OF EMPLOYEE</div>
             <Nav
               icon={<MessageSquare size={17} />}
@@ -611,6 +619,16 @@ export default function ESOApp({ companyCode }: { companyCode?: string } = {}) {
               reports={history!}
               onOpen={setSelected}
             />
+          )}
+          {view === "gemba" && (
+            <div className="page gemba-page">
+              <Title title="Gemba Walk" subtitle="Daily team checklists" />
+              <section className="panel gemba-empty">
+                <ClipboardCheck size={36} aria-hidden="true" />
+                <h3>No checklists yet</h3>
+                <p>Daily checklists will appear here once they are assigned to your team.</p>
+              </section>
+            </div>
           )}
           {view === "report" && (
             <div className="page report-entry-page">
@@ -1081,4 +1099,5 @@ export type View =
   | "voe-submit"
   | "voe-history"
   | "voe-all"
+  | "gemba"
   | "hunt";

@@ -43,7 +43,8 @@ async function main(){
  await page.locator('.kpi-modal').getByRole('button',{name:'OPEN',exact:true}).click();
  await page.getByRole('button',{name:'EDIT ESO',exact:true}).click();
  await page.getByLabel('Description',{exact:true}).fill('Updated warehouse extinguisher');
- await page.getByLabel('Secondary location',{exact:true}).selectOption('l2');
+ await page.locator('.location-picker input').nth(1).fill('Loading');
+ await page.getByRole('option',{name:/Loading bay/i}).click();
  assert.equal(await page.getByLabel('Other plant',{exact:true}).count(),0);
  assert.equal(await page.getByLabel('Category',{exact:true}).inputValue(),'environmental');
  await page.getByRole('button',{name:'SAVE CHANGES',exact:true}).click();

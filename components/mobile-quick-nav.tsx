@@ -23,6 +23,7 @@ export default function MobileQuickNav({ user, view, go }: { user: User; view: V
       { view: "all-reports", label: "All ESO Reports", icon: FileText, allowed: canViewAll(user.role) },
       { view: "exports", label: "Export data and reports", icon: Download, allowed: canViewAll(user.role) },
       { view: "hunt", label: "ESO Hunt", icon: Trophy, allowed: true },
+      { view: "gemba", label: "Gemba Walk", icon: ClipboardList, allowed: true },
     ] },
     voice: { label: "Voice of Employee", icon: MessageSquare, entries: [
       { view: "voe-submit", label: "Submit Voice", icon: Plus, allowed: true },

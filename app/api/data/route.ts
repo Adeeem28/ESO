@@ -61,6 +61,7 @@ export async function GET() {
     empResult,
     targetResult,
     metricsResult,
+    lastLocation,
     reportResult,
   ] = await Promise.all([
     fetchAll(plantQuery.order("id")),
@@ -69,6 +70,17 @@ export async function GET() {
     fetchAll(empQ.order("last_name").order("id")),
     fetchAll(targetQ.order("calendar_month").order("plant_id")),
     db.rpc("eso_metrics_v628", { p_actor: me.id }),
+    // The ten dashboard rows are ranked by urgency, not by the user's last submission.
+    scopePlant(
+      db.from("eso_reports")
+        .select("location_id")
+        .eq("company_id", me.company_id)
+        .eq("reporter_id", me.id)
+        .not("location_id", "is", null)
+        .eq("reclassified_to_voe", false)
+        .not("status", "eq", "rejected"),
+      me,
+    ).order("reported_at", { ascending: false }).order("id").limit(1),
         Promise.all(["critical", "high", "medium", "low"].map(urgency => {
       let query = scopePlant(db.from("eso_reports").select(REPORT_SELECT).eq("company_id", me.company_id).eq("reclassified_to_voe", false).not("status","eq","rejected").eq("urgency", urgency), me);
       if (me.role === "employee") query = query.eq("reporter_id", me.id);
@@ -239,6 +251,7 @@ export async function GET() {
   return NextResponse.json({
     currentUser: {
       ...current,
+      lastLocationId: lastLocation.data?.[0]?.location_id ?? null,
       companyId: me.company_id,
       companyName: me.companies?.name || "",
       companyCode: me.companies?.code || "",

@@ -21,6 +21,7 @@ const assert = require("node:assert/strict");
       name: "Adem Hasanagic",
       department: "Engineering",
       employeeId: "105021",
+      lastLocationId: "2",
       annualTarget: 24,
       plantName: "Cazin",
       plantId: "p1",
@@ -76,7 +77,7 @@ const assert = require("node:assert/strict");
       locations: [
         {
           id: "1",
-          name: "Assembly Area",
+          name: "Skladište",
           plantId: "p1",
           plantName: "Cazin",
           active: true,
@@ -101,8 +102,8 @@ const assert = require("node:assert/strict");
         monthly: Array.from({ length: 12 }, (_, i) => ({
           label: String(i + 1),
           month: i + 1,
-          reported: i * 15,
-          resolved: i * 10,
+          reported: [9, 10].includes(i) ? i * 15 : 0,
+          resolved: [9, 10].includes(i) ? i * 10 : 0,
         })),
       },
     };
@@ -152,6 +153,39 @@ const assert = require("node:assert/strict");
     };
     await page.locator(".activity-total").waitFor();
     await shot("desktop", 1440, 960);
+    const pulse = page.locator(".executive-pulse-grid");
+    assert.equal(
+      await page.locator(".recent-info b").first().textContent(),
+      reports.find((r) => r.id === "7-0").esoNo,
+    );
+    assert.match(
+      await page.locator(".people-participation small").innerText(),
+      /4 \/ 161/,
+    );
+    const bounds = await pulse
+      .locator(":scope > .panel")
+      .evaluateAll((nodes) =>
+        nodes.map((n) => n.getBoundingClientRect().bottom),
+      );
+    assert.ok(Math.abs(bounds[0] - bounds[1]) <= 1);
+    await pulse.scrollIntoViewIfNeeded();
+    await shot("people-wide", 1440, 960);
+    const trend = page.locator(".fiscal-trend");
+    await trend.scrollIntoViewIfNeeded();
+    await shot("trend-wide", 1440, 960);
+    assert.equal(await page.locator(".trend-chart button").count(), 2);
+    assert.equal(await page.locator(".trend-chart button:enabled").count(), 2);
+    await page.locator(".trend-chart button").first().click();
+    assert.deepEqual(await page.locator(".trend-summary b").allTextContents(), [
+      "135",
+      "90",
+    ]);
+    await page.setViewportSize({ width: 390, height: 850 });
+    await trend.scrollIntoViewIfNeeded();
+    await shot("trend-narrow", 390);
+    await page.locator(".recent-activity").scrollIntoViewIfNeeded();
+    await shot("activity-narrow", 390);
+    await page.evaluate(() => window.scrollTo({ top: 0, behavior: "instant" }));
     await shot("phone", 390);
     await page.locator(".reporting-rates").scrollIntoViewIfNeeded();
     await shot("rates", 390);
@@ -215,10 +249,34 @@ const assert = require("node:assert/strict");
     await page.locator(".top-tools button").first().click();
     await page.locator(".quick-report").click();
     await shot("report", 390);
+    const primary = page.getByRole("combobox", { name: /Primary location/ });
+    assert.equal(await primary.inputValue(), "Cazin • Assembly 2");
     await page.locator(".quick-resolve-choice button").nth(1).click();
     await shot("resolve", 390);
+    assert.equal(await primary.inputValue(), "Cazin • Assembly 2");
     await page.locator(".quick-resolve-choice button").last().click();
     await shot("observation", 390);
+    assert.equal(await primary.inputValue(), "Cazin • Assembly 2");
+    await primary.click();
+    assert.match(
+      await page.getByRole("option").first().innerText(),
+      /Assembly 2/,
+    );
+    await shot("location-search", 390);
+    await primary.fill("not-a-location");
+    await page.getByText("No matching locations").waitFor();
+    await primary.press("Escape");
+    assert.equal(await primary.inputValue(), "Cazin • Assembly 2");
+    await primary.fill("skladiste");
+    await primary.press("Enter");
+    assert.equal(await primary.inputValue(), "Cazin • Skladište");
+    await page.getByRole("button", { name: "Clear location" }).click();
+    await page.keyboard.press("Escape");
+    assert.equal(await primary.inputValue(), "");
+    await page.locator(".quick-tabs button").nth(1).click();
+    await page.locator(".quick-panel").getByText("Gemba Walk").click();
+    await page.locator(".gemba-empty").waitFor();
+    await shot("gemba", 390);
     assert.equal(await page.locator(".photo-picker").count(), 0);
     await page.locator(".quick-tabs button").first().click();
     await page.locator(".activity-total").waitFor();

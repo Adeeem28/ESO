@@ -1,11 +1,14 @@
 "use client";
 import { Building2 as ActionBuilding2 } from "lucide-react";
+import LocalizedDate from "./localized-date";
 import ReportingRates from "./reporting-rates";
 import ReportActivity from "./report-activity";
 import { useMemo, useState, useRef, useEffect, FormEvent } from "react";
 import {
   ArrowUpRight,
   Activity,
+  UsersRound,
+  MapPin,
   CalendarClock,
   CheckCircle2,
   ChevronLeft,
@@ -112,6 +115,28 @@ export function Dashboard({
       ),
     [periodHistory, dashboardPeriodMode, dashboardPeriodOffset, user.plantId],
   );
+  const { activeReporters, recent } = useMemo(() => {
+    const { start, end } = fiscalYearInfo();
+    const activeReporters = new Set<string>();
+    const recent: ESOReport[] = [];
+    for (const report of periodHistory ?? []) {
+      const at = Date.parse(report.createdAt);
+      if (
+        (!user.plantId || report.plantId === user.plantId) &&
+        at >= start.getTime() &&
+        at < end.getTime()
+      ) {
+        activeReporters.add(report.reporterId);
+      }
+      if (!recent[0] || at > Date.parse(recent[0].createdAt)) {
+        recent.unshift(report);
+        if (recent.length > 2) recent.pop();
+      } else if (!recent[1] || at > Date.parse(recent[1].createdAt)) {
+        recent[1] = report;
+      }
+    }
+    return { activeReporters, recent };
+  }, [periodHistory, user.plantId]);
   const openKpi = (
     build: (reports: ESOReport[]) => { title: string; reports: ESOReport[] },
   ) => runHistory((rows) => setKpiView(build(rows)));
@@ -247,6 +272,12 @@ export function Dashboard({
         ),
       ),
     }));
+  const participating = scopedUsers.filter((u) =>
+    activeReporters.has(u.id),
+  ).length;
+  const participation = scopedUsers.length
+    ? Math.round((100 * participating) / scopedUsers.length)
+    : 0;
   return (
     <div className="page executive-dashboard">
       {feedback}
@@ -483,6 +514,22 @@ export function Dashboard({
               }))
             }
           />
+          {periodHistory && scopedUsers.length > 0 && (
+            <div className="people-participation">
+              <div>
+                <UsersRound size={16} />
+                <b>Reporter participation</b>
+                <strong>{participation}%</strong>
+              </div>
+              <div className="fy-track">
+                <i style={{ width: participation + "%" }} />
+              </div>
+              <small>
+                {participating} / {scopedUsers.length}{" "}
+                <span>active employees reported this year</span>
+              </small>
+            </div>
+          )}
         </section>
         <DepartmentPerformance
           users={users}
@@ -530,26 +577,39 @@ export function Dashboard({
           </div>
         </div>
       )}
-      {reports.length > 0 && (
-        <section
-          className="executive-activity-strip"
-          aria-label="Recent ESO activity"
-        >
-          <span className="executive-activity-label">
-            <Activity size={16} />
-            <b>Live activity</b>
-          </span>
-          <span>
-            <b>{reports[0].esoNo}</b> reported in {reports[0].location}
-          </span>
-          {reports[1] && (
-            <span>
-              <b>{reports[1].esoNo}</b> • {reports[1].status}
-            </span>
-          )}
-          <button type="button" onClick={() => onOpen(reports[0])}>
-            OPEN LATEST <ChevronRight size={15} />
-          </button>
+      {recent.length > 0 && (
+        <section className="recent-activity" aria-label="Recent ESO activity">
+          <h3>
+            <Activity size={19} />
+            Live activity
+          </h3>
+          {recent.map((report) => (
+            <button
+              type="button"
+              key={report.id}
+              onClick={() => onOpen(report)}
+            >
+              <span className="recent-info">
+                <b>{report.esoNo}</b>
+                <span>
+                  <MapPin size={13} />
+                  {report.location && report.location !== "Unknown" ? (
+                    <span data-no-translate>{report.location}</span>
+                  ) : (
+                    <span>Location not supplied</span>
+                  )}
+                </span>
+              </span>
+              <span className="recent-meta">
+                <b data-state={report.status}>{report.status}</b>
+                <LocalizedDate
+                  value={report.createdAt}
+                  format="shortDateTime"
+                />
+              </span>
+              <ChevronRight size={16} />
+            </button>
+          ))}
         </section>
       )}
       <PlantYearSummary
@@ -1028,10 +1088,7 @@ export function TrackingInsights({
 }) {
   const { runHistory, feedback, refreshHistory, cancelHistory } =
     useHistoryAction(getHistory);
-  const maxReported = Math.max(1, ...tracking.monthly.map((x) => x.reported)),
-    maxResolved = Math.max(1, ...tracking.monthly.map((x) => x.resolved));
-  const current = tracking.monthly[tracking.currentMonth - 1],
-    [resolverView, setResolverView] = useState<{
+  const [resolverView, setResolverView] = useState<{
       title: string;
       reports: ESOReport[];
     } | null>(null),
@@ -1077,26 +1134,12 @@ export function TrackingInsights({
   return (
     <div className="tracking-section">
       {feedback}
-      <div className="tracking-summary-grid">
-        <MonthlyPanel
-          title="ESO Reported per Month"
-          subtitle={`Calendar month • 1st to 1st • ${tracking.year}`}
-          data={tracking.monthly}
-          field="reported"
-          max={maxReported}
-          currentValue={current?.reported || 0}
-          currentMonth={tracking.currentMonth}
+      {tracking.monthly.length > 0 && (
+        <MonthlyComparison
+          key={tracking.year + "-" + tracking.currentMonth}
+          tracking={tracking}
         />
-        <MonthlyPanel
-          title="ESO Resolved per Month"
-          subtitle={`Calendar month • 1st to 1st • ${tracking.year}`}
-          data={tracking.monthly}
-          field="resolved"
-          max={maxResolved}
-          currentValue={current?.resolved || 0}
-          currentMonth={tracking.currentMonth}
-        />
-      </div>
+      )}
       <div className="leaderboard-grid">
         <div className="panel reporter-panel">
           <div className="panel-head leaderboard-panel-head">
@@ -1349,54 +1392,66 @@ function FullLeaderboardModal({
   );
 }
 
-export function MonthlyPanel({
-  title,
-  subtitle,
-  data,
-  field,
-  max,
-  currentValue,
-  currentMonth,
-}: {
-  title: string;
-  subtitle: string;
-  data: MonthlyTrackingPoint[];
-  field: "reported" | "resolved";
-  max: number;
-  currentValue: number;
-  currentMonth: number;
-}) {
+function MonthlyComparison({ tracking }: { tracking: TrackingData }) {
+  const [month, setMonth] = useState(tracking.currentMonth);
+  const order = (m: number) => (m + 2) % 12;
+  const months = tracking.monthly
+    .filter((m) => order(m.month) <= order(tracking.currentMonth))
+    .sort((a, b) => order(a.month) - order(b.month));
+  const current = months.find((m) => m.month === month) || months[0];
+  const max = Math.max(1, ...months.flatMap((m) => [m.reported, m.resolved]));
+  const date = (m: number) =>
+    new Date(tracking.year - Number(m >= 10), m - 1, 15).getTime();
   return (
-    <div className={`panel monthly-panel ${field}`}>
-      <div className="panel-head">
-        <div>
-          <h3>{title}</h3>
-          <span>{subtitle}</span>
-        </div>
-        <div className="month-current">
-          <strong>{currentValue}</strong>
-          <small>THIS MONTH</small>
-        </div>
+    <section className="panel fiscal-trend">
+      <header>
+        <h3>Monthly ESO activity</h3>
+        <span>FY{tracking.year}</span>
+      </header>
+      <div className="trend-summary" aria-live="polite">
+        <strong>
+          <LocalizedDate value={date(current.month)} format="monthYear" />
+        </strong>
+        <span>
+          <i />
+          <span>Reported</span>
+          <b>{current.reported}</b>
+        </span>
+        <span>
+          <i />
+          <span>Resolved</span>
+          <b>{current.resolved}</b>
+        </span>
       </div>
-      <div className="month-grid">
-        {data.map((m) => (
-          <div
-            className={`month-cell ${m.month === currentMonth ? "current" : ""}`}
-            key={m.month}
-          >
-            <span>{m.label}</span>
-            <strong>{m[field]}</strong>
-            <div className="month-bar">
-              <i
-                style={{
-                  height: `${Math.max(m[field] ? 14 : 2, Math.round((m[field] / max) * 100))}%`,
-                }}
-              />
-            </div>
-          </div>
-        ))}
+      <div className="trend-chart">
+        {months.map((m) => {
+          return (
+            <button
+              key={m.month}
+              type="button"
+              aria-pressed={m.month === current.month}
+              onClick={() => setMonth(m.month)}
+            >
+              <span className="trend-pair">
+                <i style={{ height: (m.reported / max) * 100 + "%" }}>
+                  <b>
+                    <span className="trend-sr">Reported </span>
+                    {m.reported}
+                  </b>
+                </i>
+                <i style={{ height: (m.resolved / max) * 100 + "%" }}>
+                  <b>
+                    <span className="trend-sr">Resolved </span>
+                    {m.resolved}
+                  </b>
+                </i>
+              </span>
+              <LocalizedDate value={date(m.month)} format="month" />
+            </button>
+          );
+        })}
       </div>
-    </div>
+    </section>
   );
 }
 
@@ -1480,7 +1535,7 @@ export function DepartmentPerformance({
   return (
     <>
       <div
-        className={`panel department-performance-panel ${compact ? "compact-mode" : ""}`}
+        className={`panel department-performance-panel ${compact ? "compact-mode" : ""} ${expanded ? "is-expanded" : ""}`}
       >
         <div className="panel-head department-performance-head">
           <div>
@@ -1618,55 +1673,51 @@ export function PlantYearSummary({
       ? Math.min(100, Math.round((reported / target) * 100))
       : 0;
   return (
-    <div className="plant-year-summary">
-      <div className="plant-year-card plant-target-card">
-        <div className="plant-year-card-head">
-          <div>
-            <span>PLANT ESO / ANNUAL TARGET</span>
-            <h3>
-              {user.plantName || "Plant"}{" "}
-              <small>• FY {tracking?.year || fiscalYearInfo().label}</small>
-            </h3>
+    <section className="panel fy-progress">
+      <header>
+        <h3>
+          <span data-no-translate>{user.plantName || "Plant"}</span> ·{" "}
+          <span>Fiscal year progress</span>
+        </h3>
+        <span>{fiscalYearInfo().label}</span>
+      </header>
+      <div className="fy-meters">
+        <div>
+          <h4>
+            <Target size={18} />
+            Annual target
+          </h4>
+          <div className="fy-numbers">
+            <strong>{reported}</strong>
+            <span>/ {target}</span>
+            <b>{targetPct}%</b>
           </div>
-          <Target size={20} />
-        </div>
-        <div className="plant-year-value">
-          <strong>{reported}</strong>
-          <span>/ {target}</span>
-        </div>
-        <div className="plant-year-progress">
-          <i style={{ width: `${targetPct}%` }} />
-        </div>
-        <small>
-          {targetPct}% of annual target • {Math.max(0, target - reported)}{" "}
-          remaining
-        </small>
-      </div>
-      <div className="plant-year-card plant-closure-card">
-        <div className="plant-year-card-head">
-          <div>
-            <span>PLANT CLOSURE RATE</span>
-            <h3>
-              Fiscal year{" "}
-              <small>• {tracking?.year || fiscalYearInfo().label}</small>
-            </h3>
+          <div className="fy-track">
+            <i style={{ width: targetPct + "%" }} />
           </div>
-          <CheckCircle2 size={20} />
+          <small>
+            {Math.max(0, target - reported)} <span>remaining</span>
+          </small>
         </div>
-        <div className="plant-year-value">
-          <strong>{completionRate}%</strong>
-          <span>
-            {closed} closed / {reported} reported
-          </span>
+        <div className="plant-closure-card">
+          <h4>
+            <CheckCircle2 size={18} />
+            Closure rate
+          </h4>
+          <div className="fy-numbers">
+            <strong>{closed}</strong>
+            <span>/ {reported}</span>
+            <b>{completionRate}%</b>
+          </div>
+          <div className="fy-track">
+            <i style={{ width: completionRate + "%" }} />
+          </div>
+          <small>
+            {Math.max(0, reported - closed)} <span>still open</span>
+          </small>
         </div>
-        <div className="plant-year-progress">
-          <i style={{ width: `${completionRate}%` }} />
-        </div>
-        <small>
-          {Math.max(0, reported - closed)} open from this fiscal year's reports
-        </small>
       </div>
-    </div>
+    </section>
   );
 }
 
