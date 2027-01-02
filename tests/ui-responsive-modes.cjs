@@ -14,7 +14,8 @@ for(const name of ['Dashboard','Report ESO','Gemba Walk','All ESO Reports','Data
   const actual=await page.evaluate(()=>{
    const selectors=['.page-title h1','.content','.overview-grid','.report-filters','.export-grid','.export-filters','.closure-rate-mini-grid','.voe-idea-stage','.form-grid','.voe-toolbar'];const result={};
    for(const selector of selectors){const el=document.querySelector(selector);if(!el)continue;const s=getComputedStyle(el);result[selector]={font:s.fontSize,padding:s.paddingTop,display:s.display,columns:s.display==='grid'?s.gridTemplateColumns.split(' ').length:0}}
-   return{styles:result,overflow:document.documentElement.scrollWidth>innerWidth+1};
+   const main=document.querySelector('main.content');
+   return{styles:result,overflow:document.documentElement.scrollWidth>innerWidth+1||main.scrollWidth>main.clientWidth+1};
   });
   if(actual.overflow)console.log(await page.evaluate(()=>Array.from(document.querySelectorAll('.content *')).filter(e=>e.getBoundingClientRect().right>innerWidth+1).slice(0,8).map(e=>[e.tagName,e.className,e.parentElement.className,e.getBoundingClientRect().right,getComputedStyle(e).gridTemplateColumns])));
   assert.equal(actual.overflow,false,name+' overflow at '+width);

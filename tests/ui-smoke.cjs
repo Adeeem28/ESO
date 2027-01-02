@@ -9,7 +9,8 @@ async function main(){
  const user={id:'u1',name:'Test Manager',employeeId:'100',department:'Operations',role:'Management',annualTarget:12,active:true,plantId:'p1',plantName:'Plant A',companyId:'c1'};
  const locations=[{id:'l1',name:'Warehouse',plantId:'p1',plantName:'Plant A',active:true},{id:'l2',name:'Loading bay',plantId:'p1',plantName:'Plant A',active:true},{id:'l3',name:'Other plant',plantId:'p2',active:true}];
  let report={id:'r1',revision:1,esoNo:'ESO-TEST-001',reporterId:'u1',createdAt:new Date().toISOString(),locationId:'l1',location:'Warehouse',plantId:'p1',plantName:'Plant A',category:'Environmental',urgency:'High',description:'Repair the extinguisher in warehouse',status:'Open'};
- let detail={report:{id:'r1',revision:1,plant_id:'p1',location_id:'l1',category:'environmental',urgency:'high',description:report.description,status:'open'},task:null,additionalLocations:[],photos:[],audit:[],legacyHistory:[],nextBefore:null,permissions:{edit:true,take:true,complete:true,editCompletion:false}};
+ const photos=['report','completion'].map((type,i)=>({id:'image-'+i,type,name:type+'.png',url:'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+aN9sAAAAASUVORK5CYII='}));
+ let detail={report:{id:'r1',revision:1,plant_id:'p1',location_id:'l1',category:'environmental',urgency:'high',description:report.description,status:'open'},task:null,additionalLocations:[],photos,audit:[],legacyHistory:[],nextBefore:null,permissions:{edit:true,take:true,complete:true,editCompletion:false}};
  const mutations=[];
  await page.route('**/api/**',async route=>{
   const req=route.request(),url=new URL(req.url());let data={};
@@ -41,6 +42,18 @@ async function main(){
  assert.ok(placement.top>=0&&placement.bottom<=placement.viewport,'KPI dialog stays visible');
  await page.locator('.page').first().evaluate(e=>e.style.minHeight='');
  await page.locator('.kpi-modal').getByRole('button',{name:'OPEN',exact:true}).click();
+ const drawer=page.locator('.detail-layer>.modal');
+ await drawer.waitFor();
+ await page.waitForTimeout(300);
+ assert.ok(await drawer.evaluate(e=>Math.abs(e.getBoundingClientRect().right-window.innerWidth)<2),'right aligned detail drawer');
+ await page.locator('.attachment-grid a').first().click();
+ const viewer=page.locator('.evidence-viewer');
+ await viewer.getByLabel('Compare photos').click();
+ assert.equal(await viewer.locator('figure').count(),2);
+ await viewer.getByLabel('Zoom').click();
+ assert.equal(await viewer.locator('.evidence-stage').getAttribute('data-zoom'),'true');
+ await page.keyboard.press('Escape');
+ await viewer.waitFor({state:'hidden'});
  await page.getByRole('button',{name:'EDIT ESO',exact:true}).click();
  await page.getByLabel('Description',{exact:true}).fill('Updated warehouse extinguisher');
  await page.locator('.location-picker input').nth(1).fill('Loading');

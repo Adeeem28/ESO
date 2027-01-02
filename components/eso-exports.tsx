@@ -1,4 +1,5 @@
 "use client";
+import { closurePeriodKeys } from "@/lib/fiscal-year";
 import { useState } from "react";
 import { Database, Download, FileSpreadsheet, FileText } from "lucide-react";
 import type { ClosureRates, Department } from "@/types";
@@ -17,6 +18,7 @@ export function Exports({
     [department, setDepartment] = useState("All"),
     [from, setFrom] = useState(""),
     [to, setTo] = useState("");
+  const dates = closurePeriodKeys();
   const href = (format: string) => {
     const q = new URLSearchParams({ format, status, urgency, department });
     if (from) q.set("from", from);
@@ -34,6 +36,26 @@ export function Exports({
         <div className="panel-head">
           <h3>Filter Export Data</h3>
           <span>Filters apply to all formats</span>
+        </div>
+        <div className="export-dates">
+          {[
+            [dates.weekStart, "This week"],
+            [dates.monthStart, "This month"],
+            [dates.fyStart, "Fiscal year"],
+            ["", "All dates"],
+          ].map(([key, label]) => (
+            <button
+              type="button"
+              key={label}
+              aria-pressed={from === key && to === (key ? dates.today : "")}
+              onClick={() => {
+                setFrom(key);
+                setTo(key ? dates.today : "");
+              }}
+            >
+              {label}
+            </button>
+          ))}
         </div>
         <div className="export-filters">
           <label>
@@ -66,7 +88,9 @@ export function Exports({
             >
               <option value="All">All</option>
               {departments.map((d) => (
-                <option key={d.id} value={d.name} data-no-translate>{d.name}</option>
+                <option key={d.id} value={d.name} data-no-translate>
+                  {d.name}
+                </option>
               ))}
             </select>
           </label>

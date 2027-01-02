@@ -289,7 +289,9 @@ export function Employees({
                 (plantFilter === "All" || d.plantId === plantFilter),
             )
             .map((d) => (
-              <option key={d.id} value={d.name} data-no-translate>{d.name}</option>
+              <option key={d.id} value={d.name} data-no-translate>
+                {d.name}
+              </option>
             ))}
         </select>
         <label className="show-inactive">
@@ -400,7 +402,9 @@ export function Employees({
                       d.active && (!form.plantId || d.plantId === form.plantId),
                   )
                   .map((d) => (
-                    <option key={d.id} value={d.name} data-no-translate>{d.name}</option>
+                    <option key={d.id} value={d.name} data-no-translate>
+                      {d.name}
+                    </option>
                   ))}
               </select>
             </label>
@@ -413,7 +417,9 @@ export function Employees({
                 }
               >
                 {roleOptions.map((r) => (
-                  <option key={r} value={r}>{r}</option>
+                  <option key={r} value={r}>
+                    {r}
+                  </option>
                 ))}
               </select>
             </label>
@@ -523,7 +529,9 @@ export function Employees({
                       (!editForm.plantId || d.plantId === editForm.plantId),
                   )
                   .map((d) => (
-                    <option key={d.id} value={d.name} data-no-translate>{d.name}</option>
+                    <option key={d.id} value={d.name} data-no-translate>
+                      {d.name}
+                    </option>
                   ))}
               </select>
             </label>
@@ -536,7 +544,9 @@ export function Employees({
                 }
               >
                 {roleOptions.map((r) => (
-                  <option key={r} value={r}>{r}</option>
+                  <option key={r} value={r}>
+                    {r}
+                  </option>
                 ))}
               </select>
             </label>
@@ -743,6 +753,71 @@ export function Employees({
   );
 }
 
+function EmployeeProfile({
+  user,
+  reports,
+  close,
+}: {
+  user: User;
+  reports: ESOReport[];
+  close: () => void;
+}) {
+  const mine = reports.filter(
+    (r) => r.reporterId === user.id && inCurrentFY(r.createdAt),
+  );
+  const completed = mine.filter((r) => r.status === "Completed").length;
+  const assigned = reports.filter(
+    (r) =>
+      r.assignedTo === user.id &&
+      r.status !== "Completed" &&
+      r.status !== "Rejected",
+  );
+  return (
+    <dialog
+      className="profile-dialog"
+      ref={(d) => {
+        if (d && !d.open) d.showModal();
+      }}
+      onCancel={close}
+      aria-label={user.name}
+    >
+      <button aria-label="Close" onClick={close}>
+        <X />
+      </button>
+      <strong data-no-translate>
+        {user.name
+          .trim()
+          .split(/\s+/)
+          .map((n) => n[0])
+          .slice(0, 2)
+          .join("")}
+      </strong>
+      <h2 data-no-translate>{user.name}</h2>
+      <p data-no-translate>
+        {user.department} · {user.plantName} · ID {user.employeeId}
+      </p>
+      <div>
+        <span>ESO YTD</span>
+        <b>
+          {mine.length} / {user.annualTarget}
+        </b>
+      </div>
+      <div>
+        <span>Closed of reported</span>
+        <b>{completed}</b>
+      </div>
+      <div>
+        <span>Corrective Action Tasks</span>
+        <b>{assigned.length}</b>
+      </div>
+      <div>
+        <span>Overdue</span>
+        <b>{assigned.filter((r) => r.overdue).length}</b>
+      </div>
+    </dialog>
+  );
+}
+
 export function EmployeeTable({
   users,
   reports,
@@ -754,10 +829,18 @@ export function EmployeeTable({
   canEdit?: boolean;
   onEdit?: (u: User) => void;
 }) {
+  const [profile, setProfile] = useState<User>();
   const fy = fiscalYearInfo(),
     expected = ((localParts(new Date()).month + 2) % 12) + 1;
   return (
     <div className="table-wrap employee-table">
+      {profile && (
+        <EmployeeProfile
+          user={profile}
+          reports={reports}
+          close={() => setProfile(undefined)}
+        />
+      )}
       <table>
         <thead>
           <tr>
@@ -793,17 +876,29 @@ export function EmployeeTable({
                 <td data-label="ID">
                   <b data-no-translate>{u.employeeId}</b>
                 </td>
-                <td data-label="Employee" data-no-translate>{u.name}</td>
+                <td data-label="Employee" data-no-translate>
+                  <button
+                    type="button"
+                    className="profile-link"
+                    onClick={() => setProfile(u)}
+                  >
+                    {u.name}
+                  </button>
+                </td>
                 <td data-label="Role">{u.role}</td>
                 <td data-label="Plant">{u.plantName || "—"}</td>
-                <td data-label="Department" data-no-translate>{u.department}</td>
+                <td data-label="Department" data-no-translate>
+                  {u.department}
+                </td>
                 <td data-label="ESO YTD">{count}</td>
                 <td data-label="Target">{u.annualTarget}</td>
                 <td data-label="Progress">
-                  <div className="employee-progress-value"><div className="mini-progress">
-                    <i style={{ width: `${Math.min(100, pct)}%` }} />
+                  <div className="employee-progress-value">
+                    <div className="mini-progress">
+                      <i style={{ width: `${Math.min(100, pct)}%` }} />
+                    </div>
+                    <small>{pct}%</small>
                   </div>
-                  <small>{pct}%</small></div>
                 </td>
                 <td data-label="Remaining">
                   {Math.max(0, u.annualTarget - count)}
@@ -1553,5 +1648,3 @@ export function Plants({
     </div>
   );
 }
-
-

@@ -1,4 +1,15 @@
 "use client";
+import { confirmSave } from "./workspace-tools";
+import {
+  Leaf,
+  ShieldCheck,
+  ZoomIn,
+  ZoomOut,
+  Columns2,
+  ChevronLeft,
+  ChevronRight,
+  Search,
+} from "lucide-react";
 import LocationPicker from "./location-picker";
 import { LocalizedText } from "./i18n";
 import LocalizedDate from "./localized-date";
@@ -122,6 +133,113 @@ async function compressPhoto(file: File) {
     URL.revokeObjectURL(url);
   }
 }
+function EvidenceViewer({
+  photos,
+  id,
+  close,
+}: {
+  photos: Photo[];
+  id: string;
+  close: () => void;
+}) {
+  const dialog = useRef<HTMLDialogElement>(null);
+  const [index, setIndex] = useState(
+    Math.max(
+      0,
+      photos.findIndex((p) => p.id === id),
+    ),
+  );
+  const [zoom, setZoom] = useState(false);
+  const [compare, setCompare] = useState(false);
+  useEffect(() => {
+    const node = dialog.current!;
+    node.showModal();
+    return () => node.close();
+  }, []);
+  const current = photos[index] ?? photos[0];
+  const before = photos.find((p) => p.type === "report"),
+    after = photos.find((p) => p.type === "completion");
+  const visible =
+    compare && before && after
+      ? [
+          current.type === "report" ? current : before,
+          current.type === "completion" ? current : after,
+        ]
+      : [current];
+  function move(delta: number) {
+    setIndex((index + delta + photos.length) % photos.length);
+    setZoom(false);
+    setCompare(false);
+  }
+  return (
+    <dialog
+      className="evidence-viewer"
+      aria-label="Photos"
+      ref={dialog}
+      onCancel={close}
+      onKeyDown={(e) => {
+        if (e.key === "ArrowRight") move(1);
+        if (e.key === "ArrowLeft") move(-1);
+      }}
+    >
+      <header>
+        <button
+          aria-label="Previous"
+          onClick={() => move(-1)}
+          disabled={photos.length < 2}
+        >
+          <ChevronLeft />
+        </button>
+        <strong>
+          {index + 1} / {photos.length}
+        </strong>
+        <button
+          aria-label="Next"
+          onClick={() => move(1)}
+          disabled={photos.length < 2}
+        >
+          <ChevronRight />
+        </button>
+        {before && after && (
+          <button
+            aria-label="Compare photos"
+            aria-pressed={compare}
+            onClick={() => setCompare(!compare)}
+          >
+            <Columns2 />
+          </button>
+        )}
+        <button
+          aria-label="Zoom"
+          aria-pressed={zoom}
+          onClick={() => setZoom(!zoom)}
+        >
+          {zoom ? <ZoomOut /> : <ZoomIn />}
+        </button>
+        <button aria-label="Close" onClick={close}>
+          <ActionX />
+        </button>
+      </header>
+      <div className="evidence-stage" data-zoom={zoom}>
+        {visible.map((p) => (
+          <figure key={p.id}>
+            <figcaption>
+              {p.type === "report"
+                ? "Before photos"
+                : p.type === "completion"
+                  ? "After photos"
+                  : "Corrective action photos"}
+            </figcaption>
+            <div>
+              <img onClick={() => setZoom(!zoom)} src={p.url} alt={p.name} />
+            </div>
+          </figure>
+        ))}
+      </div>
+    </dialog>
+  );
+}
+
 type Photo = { id: string; name: string; type: string; url?: string };
 function PhotoPicker({
   files,
@@ -524,32 +642,46 @@ export function ReportEntry({
           setAdditional={setAdditional}
         />
         <div className="form-grid">
-          <label>
+          <label className="category-field">
             Category
-            <select
-              aria-label="Category"
-              value={category}
-              onChange={(e) => setCategory(e.target.value)}
-            >
-              <option value="safety">Safety</option>
-              <option value="environmental">Environmental</option>
-            </select>
+            <span className="category-select">
+              {category === "safety" ? (
+                <ShieldCheck size={20} />
+              ) : (
+                <Leaf size={20} />
+              )}
+              <select
+                aria-label="Category"
+                value={category}
+                onChange={(e) => setCategory(e.target.value)}
+              >
+                <option value="safety">Safety</option>
+                <option value="environmental">Environmental</option>
+              </select>
+            </span>
           </label>
           {!observation && (
-            <label>
-              Importance / Urgency
-              <select
-                aria-label="Importance / Urgency"
-                value={urgency}
-                onChange={(e) => setUrgency(e.target.value)}
-              >
+            <div
+              className="priority-field"
+              role="group"
+              aria-label="Importance / Urgency"
+            >
+              <span>Importance / Urgency</span>
+              <div className="priority-options">
                 {["low", "medium", "high", "critical"].map((v) => (
-                  <option key={v} value={v}>
+                  <button
+                    key={v}
+                    type="button"
+                    data-level={v}
+                    aria-pressed={urgency === v}
+                    onClick={() => setUrgency(v)}
+                  >
+                    <i aria-hidden />
                     {v[0].toUpperCase() + v.slice(1)}
-                  </option>
+                  </button>
                 ))}
-              </select>
-            </label>
+              </div>
+            </div>
           )}
         </div>
         <label className="eso-description-field">
@@ -1052,6 +1184,7 @@ export function ReportWorkspace({
   users: User[];
   onChanged: () => Promise<void>;
 }) {
+  const [viewPhoto, setViewPhoto] = useState<string>();
   const [detail, setDetail] = useState<any>(null),
     [error, setError] = useState(""),
     [mode, setMode] = useState<"view" | "edit" | "complete">("view"),
@@ -1079,6 +1212,7 @@ export function ReportWorkspace({
     };
   }, [report.id, report.revision]);
   const saved = async () => {
+    confirmSave();
     setMode("view");
     await load();
     await onChanged();
@@ -1245,6 +1379,14 @@ export function ReportWorkspace({
       )}
       {!detail.report.good_observation && (
         <div className="attachment-grid">
+          {viewPhoto &&
+            detail.photos.some((p: Photo) => p.id === viewPhoto && p.url) && (
+              <EvidenceViewer
+                photos={detail.photos.filter((p: Photo) => p.url)}
+                id={viewPhoto}
+                close={() => setViewPhoto(undefined)}
+              />
+            )}
           {["report", "completion", "corrective_action"]
             .filter(
               (type) =>
@@ -1267,6 +1409,12 @@ export function ReportWorkspace({
                       <a
                         key={p.id}
                         href={p.url}
+                        onClick={(e) => {
+                          if (p.url && !e.ctrlKey && !e.metaKey) {
+                            e.preventDefault();
+                            setViewPhoto(p.id);
+                          }
+                        }}
                         target="_blank"
                         rel="noreferrer"
                       >
@@ -1373,15 +1521,31 @@ export function TaskWorkspace({
         r.status !== "Rejected" &&
         (!employee || r.assignedTo === currentUser.id),
     );
-  const rows = active.filter((r) =>
-    filter === "available"
+  const [query, setQuery] = useState("");
+  const inGroup = (r: ESOReport, group: string) =>
+    group === "available"
       ? !r.assignedTo
-      : filter === "mine"
+      : group === "mine"
         ? r.assignedTo === currentUser.id
-        : filter === "overdue"
+        : group === "overdue"
           ? r.overdue
-          : true,
-  );
+          : true;
+  const needle = query.toLowerCase().trim();
+  const rows = active
+    .filter(
+      (r) =>
+        inGroup(r, filter) &&
+        (!needle ||
+          [r.esoNo, r.location, r.description, r.assignedToName]
+            .join(" ")
+            .toLowerCase()
+            .includes(needle)),
+    )
+    .sort(
+      (a, b) =>
+        Number(!!b.overdue) - Number(!!a.overdue) ||
+        (a.dueAt || "z").localeCompare(b.dueAt || "z"),
+    );
   const assignTask = async (e: FormEvent) => {
     e.preventDefault();
     if (!assign || busy || !assignee) return;
@@ -1400,6 +1564,7 @@ export function TaskWorkspace({
         }),
       });
       setAssign(null);
+      confirmSave();
       await reload();
     } catch (e: any) {
       setError(e.message);
@@ -1439,9 +1604,22 @@ export function TaskWorkspace({
                 className="action-icon"
               />
               {label}
+              <span aria-hidden="true">
+                {active.filter((r) => inGroup(r, v)).length}
+              </span>
             </button>
           ))}
       </div>
+      <label className="task-search">
+        <Search size={18} />
+        <input
+          type="search"
+          aria-label="Search"
+          placeholder="Search ESO, people, locations"
+          value={query}
+          onChange={(e) => setQuery(e.target.value)}
+        />
+      </label>
       {error && <p className="form-error">{error}</p>}
       <div className="panel">
         <div className="task-grid">
@@ -1456,6 +1634,10 @@ export function TaskWorkspace({
                   {r.urgency}
                   {r.overdue ? " • OVERDUE" : ""}
                 </span>
+              </div>
+              <div className="task-state">
+                <i data-progress={r.status === "In Progress"} />
+                {r.status}
               </div>
               <h4 data-no-translate>{r.location}</h4>
               <p data-no-translate>{r.description}</p>
@@ -1500,7 +1682,11 @@ export function TaskWorkspace({
             </article>
           ))}
         </div>
-        {!rows.length && <div className="empty">No tasks in this view.</div>}
+        {!rows.length && (
+          <div className="empty">
+            {query ? "No matching results" : "No tasks in this view."}
+          </div>
+        )}
       </div>
       {assign && (
         <div className="modal-backdrop">

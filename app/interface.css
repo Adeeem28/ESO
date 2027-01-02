@@ -2317,7 +2317,7 @@ body:has(.login-page) > .site-footer {
   box-shadow: 0 0 0 3px color-mix(in srgb, var(--blue) 13%, transparent);
   outline: none;
 }
-.location-list {
+.location-picker .location-list {
   border: 1px solid var(--border);
   border-radius: 12px;
   padding: 4px;
@@ -2327,7 +2327,7 @@ body:has(.login-page) > .site-footer {
   background: var(--panel);
   box-shadow: var(--ui-shadow-hover);
 }
-.location-list button {
+.location-picker .location-list button {
   color: var(--text);
   background: transparent;
   border: 0;
@@ -2341,25 +2341,25 @@ body:has(.login-page) > .site-footer {
   padding: 9px 11px;
   border-radius: 9px;
 }
-.location-list button span {
+.location-picker .location-list button span {
   flex: 1;
   overflow-wrap: anywhere;
 }
-.location-list button:is(:hover, .highlight) {
+.location-picker .location-list button:is(:hover, .highlight) {
   background: var(--soft);
 }
-.location-list button[aria-selected="true"] {
+.location-picker .location-list button[aria-selected="true"] {
   color: var(--blue);
   font-weight: 750;
 }
-.location-list small {
+.location-picker .location-list small {
   display: flex;
   align-items: center;
   gap: 4px;
   color: var(--muted);
   font-size: 11px;
 }
-.location-list p {
+.location-picker .location-list p {
   margin: 12px;
   color: var(--muted);
   font-size: 14px;
@@ -2808,7 +2808,7 @@ body:has(.login-page) > .site-footer {
   }
   .recent-activity button,
   .trend-chart button,
-  .location-list button {
+  .location-picker .location-list button {
     transition: background-color 0.16s ease;
   }
 }

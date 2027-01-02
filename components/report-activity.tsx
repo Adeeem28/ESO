@@ -11,6 +11,7 @@ type Props = {
   start: string;
   end: string;
   rows: ESOReport[];
+  previous: number;
   targetLabel: string;
   target: number;
   onOpen: (day?: string, label?: string) => void;
@@ -21,6 +22,7 @@ export default function ReportActivity({
   start,
   end,
   rows,
+  previous,
   targetLabel,
   target,
   onOpen,
@@ -101,7 +103,24 @@ export default function ReportActivity({
           <ChartNoAxesColumn size={18} /> ESO reported{" "}
           <ArrowUpRight size={17} />
         </span>
-        <strong>{rows.length.toLocaleString(locale)}</strong>
+        <strong key={start + rows.length}>
+          {rows.length.toLocaleString(locale)}
+        </strong>
+        <small className="period-change">
+          <b data-no-translate>
+            {new Intl.NumberFormat(locale, {
+              signDisplay: "exceptZero",
+            }).format(rows.length - previous)}
+          </b>
+          <span>
+            {mode === "week"
+              ? "vs previous week"
+              : mode === "month"
+                ? "vs previous month"
+                : "vs previous FY"}
+          </span>
+          <span data-no-translate>({previous.toLocaleString(locale)})</span>
+        </small>
       </button>
       <div
         className="activity-chart"

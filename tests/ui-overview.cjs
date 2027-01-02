@@ -107,6 +107,14 @@ const assert = require("node:assert/strict");
         })),
       },
     };
+    const teams = [18, 12, 6].map((n, i) => ({
+      name: ["Orange", "Blue", "Green"][i],
+      colorKey: ["orange", "blue", "green"][i],
+      teamId: String(i),
+      submissions: n,
+      accepted: n,
+      memberCount: 5,
+    }));
     let login = false;
     await page.route("**/api/**", (route) => {
       const path = new URL(route.request().url()).pathname;
@@ -116,18 +124,41 @@ const assert = require("node:assert/strict");
           ? {}
           : path === "/api/data"
             ? data
-            : path === "/api/notifications"
+            : path === "/api/reports/detail"
               ? {
-                  notifications: [
-                    {
-                      id: "n",
-                      isRead: false,
-                      title: "Report",
-                      createdAt: new Date().toISOString(),
-                    },
-                  ],
+                  report: { id: "0-0", revision: 1 },
+                  photos: [],
+                  audit: [],
+                  legacyHistory: [],
+                  additionalLocations: [],
+                  permissions: {},
                 }
-              : { reports, total: reports.length, events: [] },
+              : path === "/api/hunt"
+                ? {
+                    event: {
+                      id: "1",
+                      title: "November ESO Hunt",
+                      status: "final",
+                    },
+                    leaderboard: teams,
+                    teams,
+                    annualLeaderboard: teams,
+                    submissions: [],
+                    events: [],
+                    year: 2027,
+                  }
+                : path === "/api/notifications"
+                  ? {
+                      notifications: [
+                        {
+                          id: "n",
+                          isRead: false,
+                          title: "Report",
+                          createdAt: new Date().toISOString(),
+                        },
+                      ],
+                    }
+                  : { reports, total: reports.length, events: [] },
       });
     });
     await page.addInitScript(() => {
@@ -153,6 +184,22 @@ const assert = require("node:assert/strict");
     };
     await page.locator(".activity-total").waitFor();
     await shot("desktop", 1440, 960);
+    await page.keyboard.press("Control+k");
+    const search = page.locator(".workspace-search");
+    await search.locator("input").fill("sara alic");
+    await search
+      .getByRole("button")
+      .filter({ hasText: "Sara Alić" })
+      .first()
+      .click();
+    await search.locator(".search-scope").waitFor();
+    assert.ok((await search.locator(".search-results button").count()) > 1);
+    await page.keyboard.press("Escape");
+    await page.locator(".top-tools .tool-button").nth(1).click();
+    await search.locator("input").fill("skladiste");
+    await search.getByText("Skladište", { exact: false }).first().waitFor();
+    await page.keyboard.press("Escape");
+    await search.waitFor({ state: "hidden" });
     const pulse = page.locator(".executive-pulse-grid");
     assert.equal(
       await page.locator(".recent-info b").first().textContent(),
@@ -185,8 +232,18 @@ const assert = require("node:assert/strict");
     await shot("trend-narrow", 390);
     await page.locator(".recent-activity").scrollIntoViewIfNeeded();
     await shot("activity-narrow", 390);
-    await page.evaluate(() => window.scrollTo({ top: 0, behavior: "instant" }));
+    await page.evaluate(() => {
+      window.scrollTo({ top: 0, behavior: "instant" });
+      document
+        .querySelector("main.content")
+        .scrollTo({ top: 0, behavior: "instant" });
+    });
     await shot("phone", 390);
+    await page.locator(".top-tools .tool-button").nth(1).click();
+    await search.locator("input").fill("guard rail");
+    await shot("search", 390);
+    await page.keyboard.press("Escape");
+    await search.waitFor({ state: "hidden" });
     await page.locator(".reporting-rates").scrollIntoViewIfNeeded();
     await shot("rates", 390);
     const metrics = page.locator(".reporting-rates tbody tr");
@@ -201,7 +258,12 @@ const assert = require("node:assert/strict");
       "YTD = 299 ÷ 161 ÷ 2 = 0.93",
     );
     assert.equal(await metrics.nth(2).locator("td").first().innerText(), "102");
-    await page.evaluate(() => window.scrollTo({ top: 0, behavior: "instant" }));
+    await page.evaluate(() => {
+      window.scrollTo({ top: 0, behavior: "instant" });
+      document
+        .querySelector("main.content")
+        .scrollTo({ top: 0, behavior: "instant" });
+    });
     await page.locator(".mobile-menu").click();
     await page.locator(".sidebar.open").waitFor();
     await shot("menu", 390);
@@ -215,7 +277,12 @@ const assert = require("node:assert/strict");
         .evaluate((el) => el.getBoundingClientRect().top),
       0,
     );
-    await page.evaluate(() => window.scrollTo({ top: 0, behavior: "instant" }));
+    await page.evaluate(() => {
+      window.scrollTo({ top: 0, behavior: "instant" });
+      document
+        .querySelector("main.content")
+        .scrollTo({ top: 0, behavior: "instant" });
+    });
     await shot("tablet", 820);
     await shot("small", 320);
     await shot("phone2", 430, 930);
@@ -223,10 +290,23 @@ const assert = require("node:assert/strict");
       await page.locator(".activity-total strong").textContent(),
       "299",
     );
+    assert.equal(await page.locator(".period-change b").textContent(),"+299");
     await page.locator(".activity-chart button").first().click();
     await page.locator(".kpi-modal").waitFor();
     assert.equal(await page.locator(".kpi-modal tbody tr").count(), 38);
     await shot("records", 390);
+    await page.locator(".kpi-modal .report-excerpt").first().click();
+    await page.locator(".detail-layer>.modal").waitFor();
+    await shot("detail", 390);
+    assert.ok(
+      await page
+        .locator(".detail-layer>.modal")
+        .evaluate(
+          (node) => node.getBoundingClientRect().height >= innerHeight - 1,
+        ),
+    );
+    await page.keyboard.press("Escape");
+    await page.locator(".detail-layer").waitFor({ state: "hidden" });
     await page.locator(".kpi-modal .filter-switch").click();
     await page
       .locator(".kpi-modal .report-filters select")
@@ -254,6 +334,35 @@ const assert = require("node:assert/strict");
     await page.locator(".top-tools button").first().click();
     await page.locator(".quick-report").click();
     await shot("report", 390);
+    await page.locator(".eso-submit-actions").scrollIntoViewIfNeeded();
+    await shot("photos", 390);
+    assert.ok(
+      await page.evaluate(
+        () =>
+          document
+            .querySelector(".eso-submit-actions button")
+            .getBoundingClientRect().bottom <=
+          document.querySelector(".mobile-quick-nav").getBoundingClientRect()
+            .top +
+            1,
+      ),
+    );
+    await page.locator("main.content").evaluate((el) => (el.scrollTop = 0));
+    await page.locator('[data-level="high"]').click();
+    assert.equal(
+      await page.locator('[data-level="high"]').getAttribute("aria-pressed"),
+      "true",
+    );
+    assert.ok(
+      await page.evaluate(
+        () =>
+          document.querySelector("main.content").getBoundingClientRect()
+            .bottom <=
+          document.querySelector(".mobile-quick-nav").getBoundingClientRect()
+            .top +
+            1,
+      ),
+    );
     const primary = page.getByRole("combobox", { name: /Primary location/ });
     assert.equal(await primary.inputValue(), "Cazin • Assembly 2");
     await page.locator(".quick-resolve-choice button").nth(1).click();
@@ -282,7 +391,29 @@ const assert = require("node:assert/strict");
     await page.locator(".quick-panel").getByText("Gemba Walk").click();
     await page.locator(".gemba-empty").waitFor();
     await shot("gemba", 390);
+    const day = page.locator(".walk-date input");
+    await page.locator(".walk-date button").first().click();
+    assert.equal(await day.inputValue(), "2026-11-28");
     assert.equal(await page.locator(".photo-picker").count(), 0);
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await page
+      .locator(".sidebar .nav-btn")
+      .filter({ hasText: "ESO Hunt" })
+      .click();
+    await page.locator(".hunt-podium button").last().click();
+    assert.equal(
+      await page.locator(".hunt-own-team h3").textContent(),
+      "Green",
+    );
+    await shot("hunt", 390);
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await page
+      .locator(".sidebar .nav-btn")
+      .filter({ hasText: "Employee Tracker" })
+      .click();
+    await page.locator(".profile-link").first().click();
+    await shot("profile", 390);
+    await page.keyboard.press("Escape");
     await page.locator(".quick-tabs button").first().click();
     await page.locator(".activity-total").waitFor();
     await page.evaluate(() => {

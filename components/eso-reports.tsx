@@ -4,7 +4,7 @@ import { compareReportPriority } from "@/lib/report-priority";
 import LocalizedDate from "./localized-date";
 import { X as ActionX } from "lucide-react";
 import { Eye as ActionEye } from "lucide-react";
-import { useState, useEffect } from "react";
+import { useState, useEffect, useRef } from "react";
 import { ChevronLeft, ChevronRight, RefreshCw } from "lucide-react";
 import {
   SlidersHorizontal,
@@ -330,7 +330,11 @@ export function ReportsTable({
           </button>
         </div>
       )}
-      {serverPaging && busy && <p role="status">Loading reports…</p>}
+      {serverPaging && busy && (
+        <p role="status" className="skeleton-row">
+          Loading reports…
+        </p>
+      )}
       <div
         hidden={!total}
         className={`table-wrap reports-table${mobileTable ? " reports-table-scroll" : ""}`}
@@ -373,7 +377,17 @@ export function ReportsTable({
                     : null,
                 inProgressRole = r.assignedToRole || assigned?.role;
               return (
-                <tr key={r.id} className={r.isStarred ? "starred-row" : ""}>
+                <tr
+                  key={r.id}
+                  onClick={(e) => {
+                    if (
+                      !(e.target as Element).closest("button,a,input") &&
+                      !window.getSelection()?.toString()
+                    )
+                      onOpen(r);
+                  }}
+                  className={r.isStarred ? "starred-row" : ""}
+                >
                   <td data-label="ESO #">
                     <b>
                       {r.isStarred && (
@@ -385,6 +399,9 @@ export function ReportsTable({
                       )}
                       {r.esoNo}
                     </b>
+                    <span className="report-excerpt" data-no-translate>
+                      {r.description}
+                    </span>
                     {r.goodObservation && (
                       <small className="observation-tag">
                         Good observation
@@ -491,6 +508,14 @@ export function ReportModal({
   onChanged: () => Promise<void>;
   onClose: () => void;
 }) {
+  const detailRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const previous = document.activeElement as HTMLElement | null;
+    detailRef.current
+      ?.querySelector<HTMLButtonElement>(".modal-head button")
+      ?.focus({ preventScroll: true });
+    return () => previous?.focus({ preventScroll: true });
+  }, [report.id]);
   const u = users.find((x) => x.id === report.reporterId),
     m = users.find((x) => x.id === report.assignedTo),
     resolver = users.find((x) => x.id === report.resolvedBy);
@@ -584,8 +609,50 @@ export function ReportModal({
     }
   };
   return (
-    <div className="modal-backdrop">
-      <div className="modal">
+    <div
+      className="modal-backdrop detail-layer"
+      ref={detailRef}
+      onKeyDown={(e) => {
+        if (e.defaultPrevented || document.querySelector("dialog[open]"))
+          return;
+        if (
+          e.key === "Escape" &&
+          !(e.target as Element).closest("input,textarea,select")
+        ) {
+          e.stopPropagation();
+          if (reclassOpen) {
+            if (!reclassBusy) setReclassOpen(false);
+          } else if (resolverOpen) {
+            if (!resolverBusy) setResolverOpen(false);
+          } else if (!detailRef.current?.querySelector("form")) onClose();
+        }
+        if (e.key === "Tab") {
+          const container =
+            detailRef.current?.querySelector(".reclassify-overlay") ??
+            detailRef.current;
+          const nodes = Array.from(
+            container?.querySelectorAll<HTMLElement>(
+              "button:enabled,input:enabled,select:enabled,textarea:enabled,a[href]",
+            ) ?? [],
+          ).filter((n) => n.getClientRects().length);
+          const first = nodes[0],
+            last = nodes[nodes.length - 1];
+          if (
+            !nodes.includes(document.activeElement as HTMLElement) ||
+            (e.shiftKey ? first : last) === document.activeElement
+          ) {
+            e.preventDefault();
+            (e.shiftKey ? last : first)?.focus();
+          }
+        }
+      }}
+    >
+      <div
+        className="modal"
+        role="dialog"
+        aria-modal="true"
+        aria-label={report.esoNo}
+      >
         <div className="modal-head">
           <div>
             <h2>
@@ -601,7 +668,7 @@ export function ReportModal({
             <span>ESO Details</span>
           </div>
           <Badge text={report.urgency} />
-          <button onClick={onClose}>
+          <button aria-label="Close" onClick={onClose}>
             <X />
           </button>
         </div>

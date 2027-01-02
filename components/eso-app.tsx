@@ -1,6 +1,12 @@
 "use client";
 import LocalizedDate from "./localized-date";
 import dynamic from "next/dynamic";
+import {
+  WorkspaceSearch,
+  SavedNotice,
+  confirmSave,
+  GembaWalk,
+} from "./workspace-tools";
 import { RefreshCw } from "lucide-react";
 import { RequestError } from "./eso-shared";
 import {
@@ -78,6 +84,34 @@ const HuntView = dynamic(() => import("./eso-hunt").then((m) => m.HuntView), {
 });
 
 export default function ESOApp({ companyCode }: { companyCode?: string } = {}) {
+  const scrollPositions = useRef(new Map<View, number>());
+  const pullStart = useRef<number | null>(null);
+  const [pull, setPull] = useState(0);
+  useEffect(() => {
+    const viewport = window.visualViewport;
+    if (!viewport) return;
+    const resize = () => {
+      const inset =
+        viewport.scale === 1
+          ? Math.max(
+              0,
+              window.innerHeight - viewport.height - viewport.offsetTop,
+            )
+          : 0;
+      document.documentElement.style.setProperty(
+        "--keyboard-inset",
+        inset + "px",
+      );
+    };
+    resize();
+    viewport.addEventListener("resize", resize);
+    viewport.addEventListener("scroll", resize);
+    return () => {
+      viewport.removeEventListener("resize", resize);
+      viewport.removeEventListener("scroll", resize);
+      document.documentElement.style.removeProperty("--keyboard-inset");
+    };
+  }, []);
   const sidebarRef = useRef<HTMLElement>(null);
   const [currentUser, setCurrentUser] = useState<User | null>(null),
     [users, setUsers] = useState<User[]>([]),
@@ -289,8 +323,38 @@ export default function ESOApp({ companyCode }: { companyCode?: string } = {}) {
     };
   }, [mobileNav]);
   useEffect(() => {
-    const frame = requestAnimationFrame(resetPageScroll);
-    return () => cancelAnimationFrame(frame);
+    if (!currentUser) scrollPositions.current.clear();
+    const main = document.querySelector<HTMLElement>("main.content");
+    if (!main || loading) return;
+    const y = scrollPositions.current.get(view) ?? 0;
+    resetPageScroll();
+    if (!y) return;
+    const observer = new ResizeObserver(restore);
+    const timer = setTimeout(stop, 2500);
+    function stop() {
+      observer.disconnect();
+      changes.disconnect();
+      clearTimeout(timer);
+      window.removeEventListener("pointerdown", stop);
+      window.removeEventListener("wheel", stop);
+    }
+    function restore() {
+      const scroller =
+        main && getComputedStyle(main).overflowY === "auto" ? main : window;
+      scroller.scrollTo({ top: y, behavior: "instant" });
+      if (Math.max(main?.scrollTop || 0, window.scrollY) >= y - 1) stop();
+    }
+    observer.observe(main);
+    if (main.firstElementChild) observer.observe(main.firstElementChild);
+    const changes = new MutationObserver(() => {
+      if (main.firstElementChild) observer.observe(main.firstElementChild);
+      restore();
+    });
+    changes.observe(main, { childList: true });
+    window.addEventListener("pointerdown", stop);
+    window.addEventListener("wheel", stop);
+    restore();
+    return stop;
   }, [view, loading, currentUser?.id]);
   useEffect(() => {
     if (!loading)
@@ -332,7 +396,24 @@ export default function ESOApp({ companyCode }: { companyCode?: string } = {}) {
       />
     );
   const go = (v: View) => {
-    requestAnimationFrame(resetPageScroll);
+    const top = Math.max(
+      document.querySelector("main.content")?.scrollTop || 0,
+      window.scrollY,
+      -parseFloat(document.body.style.top || "0"),
+    );
+    if (
+      [
+        "dashboard",
+        "my-history",
+        "all-reports",
+        "maintenance",
+        "employees",
+        "voe-history",
+        "voe-all",
+      ].includes(view)
+    )
+      scrollPositions.current.set(view, top);
+    if (v === view) resetPageScroll();
     setView(v);
     setMobileNav(false);
     if (v === "voe-history" || v === "voe-all") void loadVoe();
@@ -347,7 +428,7 @@ export default function ESOApp({ companyCode }: { companyCode?: string } = {}) {
   const unread = notifications.filter((n) => !n.isRead).length;
   return (
     <>
-      <div className="app-shell">
+      <div className="app-shell" data-view={view}>
         <header className="topbar">
           <div className="brand">
             <span className="brand-icon">
@@ -369,6 +450,13 @@ export default function ESOApp({ companyCode }: { companyCode?: string } = {}) {
             >
               {theme === "dark" ? <Sun size={19} /> : <Moon size={19} />}
             </button>
+            <WorkspaceSearch
+              key={currentUser.id}
+              users={users}
+              locations={locations}
+              getHistory={getHistory}
+              onOpen={setSelected}
+            />
             <button
               className="tool-button"
               aria-label="Notifications"
@@ -575,7 +663,58 @@ export default function ESOApp({ companyCode }: { companyCode?: string } = {}) {
             </button>
           </div>
         </aside>
-        <main className="content">
+        <main
+          className="content"
+          onTouchStart={(e) => {
+            pullStart.current =
+              view === "dashboard" &&
+              !refreshing &&
+              !e.currentTarget.scrollTop &&
+              !window.scrollY &&
+              e.touches.length === 1 &&
+              !(e.target as Element).closest(
+                ".modal-backdrop, input, textarea, select, [role=dialog]",
+              )
+                ? e.touches[0].clientY
+                : null;
+          }}
+          onTouchMove={(e) => {
+            if (pullStart.current === null) return;
+            if (e.currentTarget.scrollTop || e.touches.length !== 1) {
+              pullStart.current = null;
+              setPull(0);
+              return;
+            }
+            setPull(
+              Math.min(
+                100,
+                Math.max(0, e.touches[0].clientY - pullStart.current),
+              ),
+            );
+          }}
+          onTouchCancel={() => {
+            pullStart.current = null;
+            setPull(0);
+          }}
+          onTouchEnd={() => {
+            if (pull >= 90) void refresh();
+            pullStart.current = null;
+            setPull(0);
+          }}
+        >
+          {pull > 12 && (
+            <div
+              aria-hidden
+              className="refresh-pull"
+              style={{
+                opacity: pull / 90,
+                transform:
+                  "translateY(" + pull / 2 + "px) rotate(" + pull * 3 + "deg)",
+              }}
+            >
+              <RefreshCw />
+            </div>
+          )}
           {loadError && (
             <div className="form-error" role="alert">
               {loadError}
@@ -604,6 +743,7 @@ export default function ESOApp({ companyCode }: { companyCode?: string } = {}) {
               topEmployeeYtd={topEmployeeYtd}
               tracking={tracking}
               corporatePlants={corporatePlants}
+              onTasks={() => go("maintenance")}
               onReport={() => go("report")}
               onRefresh={refresh}
               refreshing={refreshing}
@@ -623,11 +763,7 @@ export default function ESOApp({ companyCode }: { companyCode?: string } = {}) {
           {view === "gemba" && (
             <div className="page gemba-page">
               <Title title="Gemba Walk" subtitle="Daily team checklists" />
-              <section className="panel gemba-empty">
-                <ClipboardCheck size={36} aria-hidden="true" />
-                <h3>No checklists yet</h3>
-                <p>Daily checklists will appear here once they are assigned to your team.</p>
-              </section>
+              <GembaWalk user={currentUser} />
             </div>
           )}
           {view === "report" && (
@@ -640,6 +776,8 @@ export default function ESOApp({ companyCode }: { companyCode?: string } = {}) {
                 user={currentUser}
                 locations={locations.filter((l) => l.active !== false)}
                 onDone={async () => {
+                  confirmSave();
+                  scrollPositions.current.delete("my-history");
                   await load();
                   go("my-history");
                 }}
@@ -652,6 +790,7 @@ export default function ESOApp({ companyCode }: { companyCode?: string } = {}) {
               <ReportsTable
                 title="My ESO History"
                 serverPaging
+                adminFilters
                 mineOnly
                 locations={locations}
                 reports={reports.filter((r) => r.reporterId === currentUser.id)}
@@ -731,6 +870,8 @@ export default function ESOApp({ companyCode }: { companyCode?: string } = {}) {
           {view === "voe-submit" && (
             <VoESubmit
               onDone={async () => {
+                confirmSave();
+                scrollPositions.current.delete("voe-history");
                 setView("voe-history");
                 setMobileNav(false);
                 await loadVoe();
@@ -762,6 +903,7 @@ export default function ESOApp({ companyCode }: { companyCode?: string } = {}) {
           <div id="install-slot" />
           <SiteFooter />
         </main>
+        <SavedNotice />
         {!mobileNav && (
           <MobileQuickNav user={currentUser} view={view} go={go} />
         )}

@@ -51,6 +51,7 @@ export function Dashboard({
   tracking,
   corporatePlants,
   onReport,
+  onTasks,
   onRefresh,
   refreshing,
   onOpen,
@@ -69,6 +70,7 @@ export function Dashboard({
   tracking: TrackingData | null;
   corporatePlants: any[];
   onReport: () => void;
+  onTasks: () => void;
   onRefresh: () => Promise<void>;
   refreshing: boolean;
   onOpen: (r: ESOReport) => void;
@@ -115,6 +117,25 @@ export function Dashboard({
       ),
     [periodHistory, dashboardPeriodMode, dashboardPeriodOffset, user.plantId],
   );
+  const previous = useMemo(() => {
+    const mode = dashboardPeriodMode,
+      offset = dashboardPeriodOffset;
+    const prior = dashboardPeriodBounds(mode, offset - 1);
+    const current = dashboardPeriodBounds(mode, offset);
+    // Compare an unfinished period with the same number of calendar days.
+    const days =
+      Math.round(
+        (Date.parse(localDateKey(new Date())) - Date.parse(current.start)) /
+          86400000,
+      ) + 1;
+    const cutoff = offset === 0 ? shiftDateKey(prior.start, days) : prior.end;
+    return filterDashboardReports(
+      periodHistory ?? [],
+      mode,
+      offset - 1,
+      user.plantId,
+    ).filter((r) => localDateKey(r.createdAt) < cutoff).length;
+  }, [periodHistory, dashboardPeriodMode, dashboardPeriodOffset, user.plantId]);
   const { activeReporters, recent } = useMemo(() => {
     const { start, end } = fiscalYearInfo();
     const activeReporters = new Set<string>();
@@ -196,6 +217,11 @@ export function Dashboard({
           </div>
           <TopEmployeeCard top={topEmployeeYtd} />
         </div>
+        <button type="button" className="personal-tasks" onClick={onTasks}>
+          <CalendarClock size={21} />
+          <span>Corrective Action Tasks</span>
+          <ArrowUpRight size={18} />
+        </button>
         <ReportsTable
           mobileTable
           title="Recent submissions"
@@ -330,6 +356,7 @@ export function Dashboard({
         >
           <ReportActivity
             rows={periodReports}
+            previous={previous}
             mode={dashboardPeriodMode}
             start={start}
             end={end}
