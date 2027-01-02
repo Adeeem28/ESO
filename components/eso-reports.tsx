@@ -4,6 +4,7 @@ import { compareReportPriority } from "@/lib/report-priority";
 import LocalizedDate from "./localized-date";
 import { X as ActionX } from "lucide-react";
 import { Eye as ActionEye } from "lucide-react";
+import { FilterPresets, useSwipe } from "./daily-tools";
 import { useState, useEffect, useRef } from "react";
 import { ChevronLeft, ChevronRight, RefreshCw } from "lucide-react";
 import {
@@ -27,6 +28,7 @@ export function ReportsTable({
   onOpen,
   mobileTable = true,
   adminFilters = false,
+  filterOwner,
   serverPaging = false,
   mineOnly = false,
   locations = [],
@@ -38,9 +40,11 @@ export function ReportsTable({
   mobileTable?: boolean;
   adminFilters?: boolean;
   serverPaging?: boolean;
+  filterOwner?: string;
   mineOnly?: boolean;
   locations?: Location[];
 }) {
+  const swipe = useSwipe();
   const [q, setQ] = useState(""),
     [status, setStatus] = useState("All"),
     [urg, setUrg] = useState("All"),
@@ -74,7 +78,10 @@ export function ReportsTable({
     locationOptions = Array.from(
       new Set(
         (serverPaging
-          ? locations.map((l) => l.name)
+          ? [
+              ...locations.map((l) => l.name),
+              location === "All" ? "" : location,
+            ]
           : reports.map((r) => r.location)
         ).filter(Boolean),
       ),
@@ -310,6 +317,31 @@ export function ReportsTable({
           </button>
         </div>
       )}
+      {adminFilters && filtersOpen && (
+        <small className="report-swipe-hint">
+          Swipe left to filter by location, right to open.
+        </small>
+      )}
+      {adminFilters && filterOwner && (
+        <FilterPresets
+          key={filterOwner}
+          storageKey={"eso-filters:" + filterOwner + ":" + mineOnly}
+          active={!!(filterCount || q)}
+          value={filterKey}
+          apply={(v) => {
+            setQ(v.q || "");
+            setStatus(v.status || "All");
+            setUrg(v.urgency || "All");
+            setDepartment(v.department || "All");
+            setLocation(v.location || "All");
+            setCategory(v.category || "All");
+            setDateFrom(v.from || "");
+            setDateTo(v.to || "");
+            setStarsOnly(v.stars === "true");
+            setFiltersOpen(true);
+          }}
+        />
+      )}
       {adminFilters && (filterCount > 0 || q) && (
         <button type="button" className="reset-filters" onClick={clearFilters}>
           <X size={14} /> Reset filters
@@ -379,6 +411,20 @@ export function ReportsTable({
               return (
                 <tr
                   key={r.id}
+                  {...swipe(
+                    () => {
+                      if (!adminFilters || !r.location) {
+                        onOpen(r);
+                        return;
+                      }
+                      setLocation(r.location);
+                      setFiltersOpen(true);
+                      document
+                        .querySelector(".report-list-page .report-filters")
+                        ?.scrollIntoView({ block: "center" });
+                    },
+                    () => onOpen(r),
+                  )}
                   onClick={(e) => {
                     if (
                       !(e.target as Element).closest("button,a,input") &&

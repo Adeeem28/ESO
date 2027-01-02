@@ -1,4 +1,5 @@
 "use client";
+import { useSwipe } from "./daily-tools";
 import { useEffect, useMemo, useRef, useState } from "react";
 import {
   ArrowLeft,
@@ -151,6 +152,7 @@ export function TaskWorkspace({
   reload,
   go,
 }: Props) {
+  const swipe = useSwipe();
   const employee = currentUser.role === "Employee",
     admin = canAdmin(currentUser.role);
   const [group, setGroup] = useState<Group>(() =>
@@ -453,12 +455,25 @@ export function TaskWorkspace({
             </h2>
             <b aria-live="polite">{rows.length}</b>
           </div>
+          {mobile && rows.length > 0 && (
+            <small className="swipe-help">
+              Swipe right for the task or left for the full report.
+            </small>
+          )}
           <div className="queue-items" ref={list}>
             {rows.map((r) => (
               <article
                 className="task-card queue-card"
                 key={r.id}
                 data-selected={!mobile && selected?.id === r.id}
+                {...swipe(
+                  () => onOpen(r),
+                  () => {
+                    setSelectedId(r.id);
+                    setOpened(true);
+                    setFinished(null);
+                  },
+                )}
               >
                 <button
                   type="button"

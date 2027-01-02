@@ -111,6 +111,7 @@ const { chromium } = require("playwright"),
       }
       if (path === "/api/reports" && req.method() === "POST") {
         const body = req.postDataBuffer().toString();
+        json = {ok:true};
         observation =
           body.includes("observation") &&
           body.includes("Area is clean") &&

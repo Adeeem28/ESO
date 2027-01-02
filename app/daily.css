@@ -1,0 +1,291 @@
+/* Everyday workflows */
+.app-shell.offline-entry {
+  display: block !important;
+  overflow: auto !important;
+  height: calc(100dvh - var(--keyboard-inset, 0px));
+}
+body .app-shell.offline-entry > main.content {
+  padding-bottom: max(16px, env(safe-area-inset-bottom)) !important;
+  overflow: visible;
+  padding-top: max(16px, env(safe-area-inset-top)) !important;
+  margin: 0 auto !important;
+  max-width: 840px;
+  padding-inline: 20px;
+  height: auto;
+}
+.report-sync,
+.draft-note {
+  color: var(--text);
+  background: var(--soft);
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  padding: 10px 14px;
+  margin: 0 0 12px;
+  font-size: 13px;
+}
+.sync-row,
+.draft-note,
+.sync-items > div {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.sync-row > svg,
+.draft-note > svg {
+  color: var(--blue);
+  flex: none;
+}
+.sync-row strong,
+.draft-note span {
+  flex: 1;
+}
+.report-sync button,
+.draft-note button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  color: var(--blue);
+  border: 0;
+  background: none;
+  min-height: 36px;
+  font-weight: 700;
+  cursor: pointer;
+}
+.sync-items > div {
+  border-top: 1px solid var(--border);
+  padding-block: 10px;
+}
+.sync-items strong {
+  flex: 1;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.sync-items small {
+  flex-basis: 100%;
+  color: var(--danger);
+}
+.draft-note {
+  padding: 3px 9px;
+  color: var(--muted);
+  font-size: 12px;
+}
+.draft-note button {
+  font-size: 12px;
+  color: var(--danger);
+}
+.daily-inbox,
+.presets {
+  --daily-accent: var(--blue);
+  --tint: color-mix(in srgb, var(--daily-accent) 8%, var(--panel));
+}
+[data-theme="dark"] :is(.daily-inbox, .presets) {
+  --daily-accent: #99c5ff;
+}
+.inbox-tabs,
+.inbox-tabs button,
+.daily-inbox h4,
+.presets,
+.presets button,
+.preset,
+.preset-input {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  min-width: 0;
+}
+.inbox-tabs button,
+.presets button {
+  font-family: inherit;
+  font-weight: 680;
+  font-size: 13px;
+  line-height: 1.25;
+  color: var(--text);
+  border: 0;
+  background: none;
+  cursor: pointer;
+}
+.report-swipe-hint {
+  display: none;
+}
+@media (max-width: 760px) {
+  .report-swipe-hint {
+    display: block;
+    font-size: 12px;
+    color: var(--muted);
+    margin: 8px 0;
+  }
+  .report-list-page .reports-table tbody tr {
+    touch-action: pan-y pinch-zoom;
+  }
+}
+.inbox-tabs button,
+.presets .preset-save,
+.preset-input,
+.preset {
+  border-radius: 12px;
+  border: 1px solid var(--border);
+  background: var(--soft);
+  justify-content: center;
+  padding: 9px 5px;
+  min-height: 44px;
+}
+.presets button svg {
+  color: var(--daily-accent);
+  flex: none;
+}
+.inbox-tabs [aria-pressed="true"],
+.preset[data-chosen="true"] {
+  background: var(--tint);
+  color: var(--daily-accent);
+  border-color: color-mix(in srgb, var(--daily-accent) 38%, var(--border));
+}
+.app-shell .daily-inbox {
+  display: flex;
+  flex-direction: column;
+  background: var(--panel);
+  overflow: hidden;
+}
+.daily-inbox .notification-list {
+  min-height: 0;
+  flex: 1 1 auto;
+  padding: 0 12px 12px;
+  overflow-x: hidden;
+}
+.daily-inbox :is(.notifications-head, .inbox-tabs) {
+  flex: none;
+}
+.inbox-tabs {
+  padding: 10px 14px;
+}
+.inbox-tabs button {
+  padding-inline: 16px;
+  min-height: 36px;
+}
+.daily-inbox h4 {
+  font-size: 14px;
+  margin: 10px 0;
+  color: var(--text);
+}
+.daily-inbox h4 b {
+  margin-left: auto;
+  color: var(--muted);
+  font-size: 13px;
+}
+.daily-inbox [data-group="Urgent"] :is(h4, button > svg) {
+  color: var(--danger);
+}
+.daily-inbox [data-group="Tasks"] svg {
+  color: var(--daily-accent);
+}
+.daily-inbox .notification-item {
+  font: inherit;
+  font-size: 14px;
+  overflow-wrap: anywhere;
+  border: 1px solid var(--border);
+  padding: 12px;
+  margin: 0 0 6px;
+  background: var(--panel);
+  align-items: center;
+}
+.daily-inbox .notification-item small {
+  display: block;
+  margin-top: 4px;
+}
+.daily-inbox .notification-item p,
+.daily-inbox .notification-item small {
+  font-size: 12px;
+  color: var(--muted);
+}
+.daily-inbox .notification-help {
+  background: var(--soft);
+  color: var(--muted);
+}
+.swipe-help {
+  font-size: 12px;
+  color: var(--muted);
+  display: block;
+  margin-bottom: 9px;
+}
+.inbox-tabs .swipe-help {
+  display: none;
+  margin: 0;
+}
+.presets {
+  flex-wrap: wrap;
+  margin-block: 10px;
+}
+.preset,
+.preset-input {
+  padding: 0 4px;
+  max-width: 100%;
+  gap: 0;
+}
+.presets button {
+  min-height: 40px;
+  justify-content: center;
+}
+.preset button span {
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  overflow: hidden;
+}
+.preset button + button {
+  min-width: 34px;
+  flex: none;
+}
+.presets .preset-save {
+  padding-inline: 12px;
+}
+.preset-input input {
+  background: none;
+  border: 0;
+  color: var(--text);
+  min-width: 0;
+  font-size: 16px;
+  padding: 8px;
+  max-width: 220px;
+}
+.preset-input button {
+  width: 36px;
+  flex: none;
+}
+@media (hover: hover) {
+  .presets .preset-save:hover,
+  .preset:hover,
+  .daily-inbox .notification-item:hover {
+    background: var(--tint);
+    border-color: var(--daily-accent);
+  }
+}
+@media (max-width: 860px) {
+  .queue-card,
+  .daily-inbox .notification-item {
+    touch-action: pan-y pinch-zoom;
+  }
+  .inbox-tabs .swipe-help {
+    display: block;
+  }
+  .daily-inbox .notification-help {
+    display: none;
+  }
+  .app-shell .daily-inbox .notification-list {
+    max-height: 70dvh;
+  }
+  .daily-inbox .notifications-head .outline-small {
+    min-width: 0;
+    font-size: 11px !important;
+    padding: 8px !important;
+    white-space: normal !important;
+  }
+  .daily-inbox .notifications-head h3 {
+    font-size: 16px;
+  }
+}
+@media (max-width: 380px) {
+  .daily-inbox .notifications-head {
+    flex-wrap: wrap;
+  }
+}

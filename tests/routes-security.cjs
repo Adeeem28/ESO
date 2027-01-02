@@ -221,6 +221,20 @@ async function main(){
    r.maintenance_tasks[0].assigned_to=id(5);
    assert.equal((await mutate('comment',{note:'Denied'})).status,404);
  });
+ await record('queued submissions use a stable ID and cannot cross sessions','control',async()=>{
+  const submit=(key,owner)=>load('lib/eso-mutations.ts').mutateReport(req('POST',{submissionId:key,owner,action:'observation',description:'Clean work area'}),'create');
+  const owner=[me.company_id,me.plant_id,me.id].join(':');
+  assert.equal((await submit(id(101),'different')).status,403);
+  assert.equal((await submit('bad',owner)).status,400);
+  assert.equal((await submit(id(101),owner)).status,200);
+  assert.equal(calls.find(c=>c.name==='eso_update_v629').args.p_report,id(101));
+  calls=[];
+  assert.equal((await submit(r.id,owner)).status,200);
+  assert.ok(!calls.some(c=>c.type==='rpc'));
+  const lookup=calls.find(c=>c.table==='eso_reports');
+  assert.ok(lookup.ops.some(o=>o[1]==='reporter_id'&&o[2]===me.id));
+  assert.ok(lookup.ops.some(o=>o[1]==='company_id'&&o[2]===me.company_id));
+ });
  await record('employee can submit a text observation and management can reject with reason','control',async()=>{
    me.role='employee';
    assert.equal((await load('lib/eso-mutations.ts').mutateReport(req('POST',{action:'observation',description:'Clean work area'}),'create')).status,200);

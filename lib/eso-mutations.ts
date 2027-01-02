@@ -35,6 +35,7 @@ const failure = (error: string, status = 400) =>
 export async function mutateReport(req: Request, fallback: string) {
   const uploaded: string[] = [];
   let rpcStarted = false;
+  let retryable = false;
   try {
     const me: any = await sessionUser();
     if (!me) return failure("Unauthorized", 401);
@@ -71,9 +72,35 @@ export async function mutateReport(req: Request, fallback: string) {
     const creating = ["create", "create_resolved", "observation"].includes(
       action,
     );
-    const id = creating ? crypto.randomUUID() : String(body.reportId || ""),
+    // The report primary key is also the retry key. Never accept a queued
+    // submission under a different signed-in account, company or plant.
+    const key =
+      creating && typeof body.submissionId === "string"
+        ? body.submissionId
+        : "";
+    if (key && !UUID.test(key)) return failure("Invalid submission ID.");
+    if (key && body.owner !== [me.company_id, me.plant_id, me.id].join(":"))
+      return failure("Sign in with the original account.", 403);
+    const id = creating
+        ? key || crypto.randomUUID()
+        : String(body.reportId || ""),
       r = creating ? null : await scopedReport(me, id);
     if (!creating && !r) return failure("ESO not found in your scope.", 404);
+    const alreadySaved = async () => {
+      const { data, error } = await db
+        .from("eso_reports")
+        .select("id")
+        .eq("company_id", me.company_id)
+        .eq("reporter_id", me.id)
+        .eq("id", id)
+        .maybeSingle();
+      return error ? null : data?.id === id;
+    };
+    if (key) {
+      const exists = await alreadySaved();
+      if (exists === null) return failure("Could not verify submission.", 503);
+      if (exists) return NextResponse.json({ ok: true, report: { id } });
+    }
     const expectedVersion = creating ? null : Number(body.version);
     if (action === "create_resolved" && !canResolve(me.role))
       return failure("This action is not allowed for your role.", 403);
@@ -267,6 +294,7 @@ export async function mutateReport(req: Request, fallback: string) {
       payload.beforePhotos = photos.slice(0, beforeFiles.length);
       payload.afterPhotos = photos.slice(beforeFiles.length);
     } else payload.photos = photos;
+    retryable = !!key;
     rpcStarted = true;
     const rpc = ["comment", "reject", "observation"].includes(action)
       ? db.rpc("eso_update_v629", {
@@ -294,6 +322,8 @@ export async function mutateReport(req: Request, fallback: string) {
       // A database exception rolls back; a network timeout has an unknown outcome.
       if (error.code && uploaded.length)
         await db.storage.from("eso-attachments").remove(uploaded);
+      if (key && error.code === "23505" && (await alreadySaved()))
+        return NextResponse.json({ ok: true, report: { id } });
       if (error.code === "PGRST202")
         return failure(
           "Database upgrade required. Apply the latest migrations before saving.",
@@ -363,6 +393,10 @@ export async function mutateReport(req: Request, fallback: string) {
   } catch (e: any) {
     if (!rpcStarted && uploaded.length)
       await db.storage.from("eso-attachments").remove(uploaded);
+    // A dropped RPC response can mean the write already committed.
+    // Retry using the original key so the lookup above can confirm it.
+    if (rpcStarted && retryable)
+      return failure("Could not verify submission.", 503);
     return failure(
       e instanceof SyntaxError
         ? "Invalid request."

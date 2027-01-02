@@ -1,4 +1,17 @@
 "use client";
+import { useSwipe } from "./daily-tools";
+import {
+  AlertTriangle,
+  CheckCircle2,
+  ClipboardCheck as TaskIcon,
+} from "lucide-react";
+import ReportSync from "./report-sync";
+import {
+  ownerKey,
+  offlineForm,
+  rememberForm,
+  profileKey,
+} from "@/lib/report-storage";
 import LocalizedDate from "./localized-date";
 import dynamic from "next/dynamic";
 import {
@@ -140,7 +153,21 @@ export default function ESOApp({ companyCode }: { companyCode?: string } = {}) {
     [theme, setTheme] = useState<"light" | "dark">("light");
   const [voeLoading, setVoeLoading] = useState(false),
     [voeError, setVoeError] = useState("");
+  const [offline, setOffline] = useState<ReturnType<typeof offlineForm>>(null);
+  const [formKey, setFormKey] = useState(0);
   const [loadError, setLoadError] = useState("");
+  useEffect(() => {
+    if (!currentUser) return;
+    const update = () => {
+      if (!document.hidden && navigator.onLine) void loadNotifications();
+    };
+    document.addEventListener("visibilitychange", update);
+    const timer = setInterval(update, 90000);
+    return () => {
+      clearInterval(timer);
+      document.removeEventListener("visibilitychange", update);
+    };
+  }, [currentUser?.id]);
   const [dashboardSummary, setDashboardSummary] =
     useState<DashboardSummary | null>(null);
   const [history, setHistory] = useState<ESOReport[] | null>(null),
@@ -218,13 +245,15 @@ export default function ESOApp({ companyCode }: { companyCode?: string } = {}) {
       const d = await json("/api/notifications");
       setNotifications(d.notifications || []);
     } catch {
-      setNotifications([]);
+      // Retain the last known inbox during temporary connection failures.
     }
   };
   const load = async () => {
     setLoadError("");
     try {
       const d = await json("/api/data");
+      rememberForm(d.currentUser, d.locations || []);
+      setOffline(null);
       invalidateHistory(
         view === "maintenance" &&
           currentUser?.id === d.currentUser.id &&
@@ -259,12 +288,19 @@ export default function ESOApp({ companyCode }: { companyCode?: string } = {}) {
       return null;
     } catch (e: any) {
       if (e instanceof RequestError && [401, 403].includes(e.status)) {
+        try {
+          sessionStorage.removeItem(profileKey);
+        } catch {}
+        setOffline(null);
         invalidateHistory();
         setSelected(null);
         setCurrentUser(null);
         setNotifications([]);
       } else {
-        console.error("ESO data load failed:", e);
+        if (!currentUser && (e instanceof TypeError || !navigator.onLine)) {
+          setOffline(offlineForm() || null);
+        }
+        if (navigator.onLine) console.error("ESO data load failed:", e);
         setLoadError("Could not load data. Please retry.");
       }
       return e?.message || "Could not load ESO data. Check the server logs.";
@@ -364,14 +400,55 @@ export default function ESOApp({ companyCode }: { companyCode?: string } = {}) {
     return stop;
   }, [view, loading, currentUser?.id]);
   useEffect(() => {
-    if (!loading)
+    if (!loading && !offline)
       window.dispatchEvent(
         new CustomEvent("eso-auth-ready", {
           detail: { authenticated: Boolean(currentUser) },
         }),
       );
-  }, [loading, currentUser?.id]);
+  }, [loading, currentUser?.id, offline]);
+  useEffect(() => {
+    if (!offline) return;
+    const reconnect = () => {
+      setView("report");
+      void load();
+    };
+    window.addEventListener("online", reconnect);
+    return () => window.removeEventListener("online", reconnect);
+  }, [offline]);
   if (loading) return <LoadingStatus fullScreen />;
+  if (!currentUser && offline)
+    return (
+      <div className="app-shell offline-entry">
+        <main className="content">
+          <div className="page report-entry-page">
+            <Title
+              title="Report ESO"
+              subtitle={offline.user.plantName || "Offline"}
+            />
+            <ReportSync
+              paused
+              user={offline.user}
+              refresh={load}
+              inForm
+              edit={() => setFormKey((v) => v + 1)}
+            />
+            <ReportEntry
+              key={formKey}
+              user={offline.user}
+              locations={offline.locations}
+              onDone={async () => {
+                await load();
+              }}
+              onQueued={() => setFormKey((v) => v + 1)}
+            />
+            <button className="outline-btn" onClick={() => void load()}>
+              Reconnect
+            </button>
+          </div>
+        </main>
+      </div>
+    );
   if (!currentUser && loadError)
     return (
       <div className="login-page">
@@ -426,6 +503,9 @@ export default function ESOApp({ companyCode }: { companyCode?: string } = {}) {
     if (v === "voe-history" || v === "voe-all") void loadVoe();
   };
   const logout = async () => {
+    try {
+      sessionStorage.removeItem(profileKey);
+    } catch {}
     await fetch("/api/logout", { method: "POST" });
     invalidateHistory();
     setSelected(null);
@@ -709,6 +789,16 @@ export default function ESOApp({ companyCode }: { companyCode?: string } = {}) {
             setPull(0);
           }}
         >
+          <ReportSync
+            key={ownerKey(currentUser)}
+            user={currentUser}
+            refresh={load}
+            inForm={view === "report"}
+            edit={() => {
+              setFormKey((v) => v + 1);
+              go("report");
+            }}
+          />
           {pull > 12 && (
             <div
               aria-hidden
@@ -781,6 +871,11 @@ export default function ESOApp({ companyCode }: { companyCode?: string } = {}) {
                 subtitle={`${currentUser.name} • Environmental & Safety Opportunity`}
               />
               <ReportEntry
+                key={ownerKey(currentUser) + formKey}
+                onQueued={() => {
+                  setFormKey((v) => v + 1);
+                  resetPageScroll();
+                }}
                 user={currentUser}
                 locations={locations.filter((l) => l.active !== false)}
                 onDone={async () => {
@@ -798,6 +893,7 @@ export default function ESOApp({ companyCode }: { companyCode?: string } = {}) {
               <ReportsTable
                 title="My ESO History"
                 serverPaging
+                filterOwner={ownerKey(currentUser)}
                 adminFilters
                 mineOnly
                 locations={locations}
@@ -814,6 +910,7 @@ export default function ESOApp({ companyCode }: { companyCode?: string } = {}) {
                 mobileTable
                 title="All ESO Submissions"
                 serverPaging
+                filterOwner={ownerKey(currentUser)}
                 locations={locations}
                 reports={reports}
                 users={users}
@@ -1172,17 +1269,53 @@ export function NotificationsPanel({
   onOpenReport: (id: string) => void;
   reload: () => Promise<void>;
 }) {
+  const swipe = useSwipe();
+  const [onlyUnread, setOnlyUnread] = useState(false);
+  const [markError, setMarkError] = useState(false);
+  const groups = [
+    { label: "Urgent", icon: AlertTriangle },
+    { label: "Tasks", icon: TaskIcon },
+    { label: "Updates", icon: Bell },
+  ].map((g) => ({ ...g, items: [] as AppNotification[] }));
+  for (const n of notifications) {
+    if (onlyUnread && n.isRead) continue;
+    const report = reports.find((r) => r.id === n.esoReportId);
+    const priority =
+      /critical|overdue|urgent/i.test(n.type) ||
+      report?.urgency === "Critical" ||
+      report?.overdue;
+    groups[priority ? 0 : /task|assign|due/i.test(n.type) ? 1 : 2].items.push(
+      n,
+    );
+  }
+  useEffect(() => {
+    const close = (e: KeyboardEvent) => {
+      if (e.key === "Escape") onClose();
+    };
+    document.addEventListener("keydown", close);
+    return () => document.removeEventListener("keydown", close);
+  }, [onClose]);
   const mark = async (id?: string) => {
-    await json("/api/notifications", {
-      method: "PATCH",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(id ? { id } : {}),
-    });
-    await reload();
+    setMarkError(false);
+    try {
+      await json("/api/notifications", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(id ? { id } : {}),
+      });
+      await reload();
+    } catch {
+      setMarkError(true);
+    }
   };
   return (
     <div className="modal-backdrop">
-      <div className="notifications-modal">
+      <div
+        className="notifications-modal daily-inbox"
+        role="dialog"
+        aria-label="Notifications"
+        aria-modal="true"
+      >
         <div className="notifications-head">
           <div>
             <h3>Notifications</h3>
@@ -1196,34 +1329,86 @@ export function NotificationsPanel({
             />
             MARK ALL READ
           </button>
-          <button className="icon-btn" onClick={onClose}>
+          <button className="icon-btn" aria-label="Close" onClick={onClose}>
             <X size={20} />
           </button>
         </div>
+        <div className="inbox-tabs">
+          <button
+            aria-pressed={!onlyUnread}
+            onClick={() => setOnlyUnread(false)}
+          >
+            All
+          </button>
+          <button aria-pressed={onlyUnread} onClick={() => setOnlyUnread(true)}>
+            Unread
+          </button>
+          <small className="swipe-help">Swipe left to mark as read.</small>
+        </div>
         <div className="notification-list">
-          {notifications.length === 0 ? (
+          {markError && (
+            <div role="alert" className="form-error">
+              Could not mark as read.
+            </div>
+          )}
+          {!groups.some((g) => g.items.length) ? (
             <div className="empty">No notifications yet.</div>
           ) : (
-            notifications.map((n) => (
-              <button
-                key={n.id}
-                className={`notification-item ${n.isRead ? "read" : "unread"}`}
-                onClick={async () => {
-                  if (!n.isRead) await mark(n.id);
-                  if (n.esoReportId) onOpenReport(n.esoReportId);
-                }}
-              >
-                <Bell size={17} />
-                <div>
-                  <b>{n.title}</b>
-                  {n.message && <p>{n.message}</p>}
-                  <small>
-                    {<LocalizedDate value={n.createdAt} format="dateTime" />}
-                  </small>
-                </div>
-                {!n.isRead && <i />}
-              </button>
-            ))
+            groups.map(
+              ({ items, icon: Icon, label }) =>
+                items.length > 0 && (
+                  <section key={label} data-group={label}>
+                    <h4>
+                      <Icon size={16} />
+                      <span>{label}</span>
+                      <b>{items.length}</b>
+                    </h4>
+                    {items
+                      .sort(
+                        (a, b) =>
+                          Number(a.isRead) - Number(b.isRead) ||
+                          Date.parse(b.createdAt) - Date.parse(a.createdAt),
+                      )
+                      .map((n) => (
+                        <button
+                          key={n.id}
+                          {...swipe(
+                            () => {
+                              if (!n.isRead) void mark(n.id);
+                            },
+                            () => {
+                              if (n.esoReportId) onOpenReport(n.esoReportId);
+                            },
+                          )}
+                          className={`notification-item ${n.isRead ? "read" : "unread"}`}
+                          onClick={async () => {
+                            if (!n.isRead) await mark(n.id);
+                            if (n.esoReportId) onOpenReport(n.esoReportId);
+                          }}
+                        >
+                          {n.isRead ? (
+                            <CheckCircle2 size={17} />
+                          ) : (
+                            <Icon size={17} />
+                          )}
+                          <div>
+                            <b>{n.title}</b>
+                            {n.message && <p>{n.message}</p>}
+                            <small>
+                              {
+                                <LocalizedDate
+                                  value={n.createdAt}
+                                  format="dateTime"
+                                />
+                              }
+                            </small>
+                          </div>
+                          {!n.isRead && <i />}
+                        </button>
+                      ))}
+                  </section>
+                ),
+            )
           )}
         </div>
         <div className="notification-help">

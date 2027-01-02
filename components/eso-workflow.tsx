@@ -1,4 +1,13 @@
 "use client";
+import {
+  type Draft,
+  ownerKey,
+  getDraft,
+  saveDraft,
+  submissionId,
+  submitReport,
+} from "@/lib/report-storage";
+import { Save as DraftSave, Trash2 } from "lucide-react";
 import { createPortal } from "react-dom";
 import { confirmSave } from "./workspace-tools";
 import {
@@ -449,12 +458,14 @@ function LocationFields({
 }
 
 export function ReportEntry({
+  onQueued,
   user,
   locations,
   onDone,
   detail,
   onCancel,
 }: {
+  onQueued?: () => void;
   user: User;
   locations: Location[];
   onDone: () => Promise<void>;
@@ -506,9 +517,114 @@ export function ReportEntry({
         "Super Admin",
       ].includes(user.role),
     processing = beforeProcessing || afterProcessing;
+  const owner = ownerKey(user);
+  const [ready, setReady] = useState(!!r),
+    [draftStatus, setDraftStatus] = useState("");
+  const skip = useRef(true),
+    retryId = useRef("");
+  const snapshot: Draft = {
+    primary,
+    additional,
+    category,
+    urgency,
+    description,
+    files,
+    afterFiles,
+    correctiveAction,
+    choice,
+  };
+  function restore(d?: Draft) {
+    setDescription(d?.description || "");
+    setCategory(d?.category || "safety");
+    setUrgency(d?.urgency || "medium");
+    setPrimary(
+      d
+        ? locations.some((l) => l.id === d.primary)
+          ? d.primary
+          : ""
+        : recent || "",
+    );
+    setAdditional(
+      d?.additional.filter((id) => locations.some((l) => l.id === id)) || [],
+    );
+    setFiles(d?.files || []);
+    setAfterFiles(d?.afterFiles || []);
+    setCorrectiveAction(d?.correctiveAction || "");
+    setChoice(
+      d?.choice === "resolve" && !canQuickResolve
+        ? "report"
+        : d?.choice || "report",
+    );
+  }
+  useEffect(() => {
+    if (r) return;
+    let active = true;
+    getDraft(owner)
+      .then((d) => {
+        if (active && d) {
+          restore(d);
+          setDraftStatus("Draft restored");
+        }
+      })
+      .catch(() => {
+        if (active) setDraftStatus("Device storage unavailable");
+      })
+      .finally(() => {
+        if (active) setReady(true);
+      });
+    return () => {
+      active = false;
+    };
+  }, [owner]);
+  useEffect(() => {
+    if (!ready || r) return;
+    retryId.current = "";
+    if (skip.current) {
+      skip.current = false;
+      return;
+    }
+    let active = true;
+    saveDraft(owner, snapshot)
+      .then(() => {
+        if (active) setDraftStatus("Draft saved on this device");
+      })
+      .catch(() => {
+        if (active) setDraftStatus("Device storage unavailable");
+      });
+    return () => {
+      active = false;
+    };
+  }, [
+    ready,
+    owner,
+    primary,
+    additional,
+    category,
+    urgency,
+    description,
+    files,
+    afterFiles,
+    correctiveAction,
+    choice,
+  ]);
+  async function discard() {
+    try {
+      await saveDraft(owner, null);
+      skip.current = true;
+      restore();
+      setDraftStatus("");
+      setError("");
+    } catch {
+      setDraftStatus("Device storage unavailable");
+    }
+  }
   const submit = async (e: FormEvent) => {
     e.preventDefault();
-    if (busy || processing) return;
+    if (busy || processing || !ready) return;
+    if (description.trim().length < 5) {
+      setError("Description must contain 5 to 10000 characters.");
+      return;
+    }
     if (!observation && !primary) {
       setError("Select location");
       return;
@@ -554,7 +670,26 @@ export function ReportEntry({
         files.forEach((file) => f.append("beforeFiles", file));
         afterFiles.forEach((file) => f.append("afterFiles", file));
       } else if (!observation) files.forEach((file) => f.append("files", file));
-      await api("/api/reports", { method: r ? "PATCH" : "POST", body: f });
+      if (r) await api("/api/reports", { method: "PATCH", body: f });
+      else {
+        const id = (retryId.current ||= submissionId());
+        f.set("submissionId", id);
+        f.set("owner", owner);
+        const item = {
+          id,
+          owner,
+          created: Date.now(),
+          draft: snapshot,
+          entries: Array.from(f.entries()),
+        };
+        const result = await submitReport(item);
+        if (result !== "sent") {
+          onQueued?.();
+          if (result === "expired")
+            window.dispatchEvent(new Event("eso-session-expired"));
+          return;
+        }
+      }
       await onDone();
     } catch (e: any) {
       setError(e.message);
@@ -562,6 +697,7 @@ export function ReportEntry({
       setBusy(false);
     }
   };
+  if (!ready) return <LoadingStatus label="Loading…" />;
   return (
     <form
       className="form-panel eso-edit-form eso-report-form"
@@ -612,6 +748,23 @@ export function ReportEntry({
             <ThumbsUp size={18} />
             Good observation
           </button>
+        </div>
+      )}
+      {!r && draftStatus && (
+        <div className="draft-note">
+          <DraftSave size={16} />
+          <span role="status">{draftStatus}</span>
+          {draftStatus !== "Device storage unavailable" && (
+            <button
+              type="button"
+              aria-label="Discard draft"
+              disabled={busy || processing}
+              onClick={discard}
+            >
+              <Trash2 size={15} />
+              Discard draft
+            </button>
+          )}
         </div>
       )}
       {observation && !r && (
