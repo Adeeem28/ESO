@@ -277,6 +277,48 @@ button {
   font-size: 16px;
 }
 /* MTD and fiscal YTD */
+.rates-headcount { display:inline-block; }
+.rates-month {
+  display: grid;
+  grid-template-columns: minmax(0,1fr) auto minmax(0,1fr);
+  gap: 6px;
+  align-items: center;
+  margin: 8px 0 12px;
+  font-size: 14px;
+}
+.rates-month button {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  padding: 6px 10px;
+  min-height: 40px;
+  max-width: 100%;
+  background: var(--soft);
+  border: 1px solid var(--border);
+  color: var(--blue);
+  font: inherit;
+  font-size: 13px;
+  font-weight: 650;
+  border-radius: 12px;
+  cursor: pointer;
+  justify-self: start;
+}
+.rates-month button:last-child { justify-self: end; }
+.rates-month button:disabled {color: var(--muted);cursor: default;}
+.rates-month button:enabled:hover {border-color: currentColor;}
+.rates-month svg {flex: none;}
+.rates-empty {
+  color: var(--muted);
+  font-size: 13px;
+  margin: 0 0 12px;
+  line-height: 1.45;
+}
+@media (max-width: 520px) {
+  .rates-month button {font-size: 12px; padding: 5px 4px; width:100%; min-height:44px; line-height:1.25; gap:2px; overflow-wrap:anywhere;}
+  .rates-month button:last-child svg {display:none;}
+  .rates-month {font-size:13px}
+}
 .reporting-rates table {
   table-layout: fixed;
   width: 100%;

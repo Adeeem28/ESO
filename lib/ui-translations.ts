@@ -1,5 +1,10 @@
 // Shared UI messages. Stable identifiers and employee-entered content are not translated.
 export const translations: Record<string, [string, string, string]> = {
+  "Previous month": ["Prethodni mjesec","Vormonat","Mes anterior"],
+  "Current active employees": ["Trenutno aktivnih radnika","Derzeit aktive Beschäftigte","Empleados activos actuales"],
+  "No reports or closures this month through the selected date.": ["Od početka mjeseca do odabranog datuma nema prijava ni zatvaranja.","Bis zum gewählten Datum gab es in diesem Monat keine Meldungen oder Abschlüsse.","Este mes no hubo informes ni cierres hasta la fecha seleccionada."],
+  "Contact rate measures reports per active employee. YTD is the monthly average through the selected date.": ["Contact rate je broj prijava po aktivnom radniku. YTD je mjesečni prosjek do odabranog datuma.","Die Kontaktrate misst Meldungen pro aktiver Person. YTD zeigt den Monatsdurchschnitt bis zum gewählten Datum.","La tasa de contacto mide informes por empleado activo. YTD indica el promedio mensual hasta la fecha seleccionada."],
+  "Closure rate is the share of reports submitted in the period that are closed by the selected date.": ["Stopa zatvaranja je udio prijava iz tog perioda zatvorenih do odabranog datuma.","Die Abschlussquote ist der Anteil der Meldungen aus dem Zeitraum, die bis zum gewählten Datum abgeschlossen wurden.","La tasa de cierre indica la proporción de informes del período cerrados hasta la fecha seleccionada."],
   "Clear filters": ["Ukloni filtere","Filter zurücksetzen","Quitar filtros"],
   "Filter by urgency": ["Filtriraj po hitnosti","Nach Dringlichkeit filtern","Filtrar por urgencia"],
   "Tasks and checklists": ["Zadaci i kontrolne liste","Aufgaben und Checklisten","Tareas y listas de control"],

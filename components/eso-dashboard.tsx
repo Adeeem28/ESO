@@ -465,7 +465,22 @@ export function Dashboard({
 
       {periodHistory && (
         <ReportingRates
+          key={end}
           rows={periodHistory}
+          asOf={
+            dashboardPeriodOffset === 0
+              ? localDateKey(new Date())
+              : shiftDateKey(end, -1)
+          }
+          onMonthChange={(offset) => {
+            setDashboardPeriodMode("month");
+            setDashboardPeriodOffset(offset);
+            requestAnimationFrame(() => {
+              document
+                .querySelector(".reporting-rates")
+                ?.scrollIntoView({ block: "center", behavior: "instant" });
+            });
+          }}
           plantId={user.plantId}
           plantName={user.plantName}
           headcount={scopedUsers.length}

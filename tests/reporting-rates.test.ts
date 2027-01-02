@@ -66,3 +66,33 @@ test("YTD averages all elapsed fiscal months, including the current month and mo
     null,
   );
 });
+
+test("January rollover keeps December and fiscal totals as of the chosen Sarajevo day", () => {
+  const reports = [
+    {
+      createdAt: "2026-12-31T22:59Z",
+      completedAt: "2026-12-31T23:30Z",
+      status: "Completed" as const,
+    },
+    { createdAt: "2026-12-31T23:00Z", status: "Open" as const },
+  ];
+  const dec = reportingRates(
+    reports,
+    undefined,
+    2,
+    new Date("2026-12-31T12:00Z"),
+  );
+  const jan = reportingRates(
+    reports,
+    undefined,
+    2,
+    new Date("2027-01-02T12:00Z"),
+  );
+  assert.equal(dec.periods[0].reported, 1);
+  assert.equal(dec.periods[0].closedOfReported, 0);
+  assert.equal(dec.periods[1].contactRate, 1 / 6);
+  assert.equal(jan.periods[0].reported, 1);
+  assert.equal(jan.periods[0].closed, 1);
+  assert.equal(jan.periods[0].closedOfReported, 0);
+  assert.equal(jan.periods[1].contactRate, 2 / 8);
+});

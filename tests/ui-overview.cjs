@@ -254,7 +254,7 @@ const assert = require("node:assert/strict");
     );
     assert.equal(await metrics.nth(1).locator("td").last().innerText(), "0.93");
     assert.equal(
-      await page.locator(".rates-formula").innerText(),
+      await page.locator(".rates-ytd").innerText(),
       "YTD = 299 ÷ 161 ÷ 2 = 0.93",
     );
     assert.equal(await metrics.nth(2).locator("td").first().innerText(), "102");
@@ -322,11 +322,21 @@ const assert = require("node:assert/strict");
       await page.locator(".activity-total strong").textContent(),
       "319",
     );
+    await page.locator(".rates-month button").first().click();
+    assert.match(await page.locator(".rates-caption").innerText(),/2026-10-31/);
+    assert.equal(await metrics.nth(0).locator("td").first().innerText(),"0");
+    await page.locator(".rates-empty").waitFor();
+    await shot("rates-empty",390);
+    assert.ok(await page.locator(".rates-empty").evaluate(el=>el.getBoundingClientRect().top<innerHeight-65));
+    await page.locator(".rates-month button").last().click();
+    assert.equal(await metrics.nth(0).locator("td").first().innerText(),"299");
+    assert.equal(await page.locator(".rates-mtd").innerText(),"MTD = 299 ÷ 161 = 1.86");
     await page.getByRole("tab", { name: "FY" }).click();
     assert.equal(await page.locator(".activity-chart button").count(), 12);
     await page.locator(".top-tools button").first().click();
     await shot("dark", 390);
     await page.getByLabel("Previous period").click();
+    assert.match(await page.locator(".rates-caption").innerText(), /2026-09-30/);
     assert.equal(
       await page.locator(".activity-total strong").textContent(),
       "0",
