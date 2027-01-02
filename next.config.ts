@@ -1,5 +1,9 @@
 import type {NextConfig} from 'next';
 const nextConfig:NextConfig={
+ outputFileTracingIncludes: {
+  '/api/management/weekly': ['./node_modules/dejavu-fonts-ttf/ttf/DejaVuSans{,-Bold}.ttf'],
+  '/api/cron/weekly': ['./node_modules/dejavu-fonts-ttf/ttf/DejaVuSans{,-Bold}.ttf'],
+ },
  distDir:process.env.ESO_BUILD_DIR||'.next',
  devIndicators:false,reactStrictMode:true,poweredByHeader:false,
  async headers(){return [{source:'/:path*',headers:[

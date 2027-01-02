@@ -50,6 +50,7 @@ function reply(q){
  if(q.table==='eso_reports')data=q.one?r:[];
  if(q.table==='employees')data=q.one?me:[];
  if(q.table==='plants')data=q.one&&(q.ops.find(o=>o[0]==='eq'&&o[1]==='id')?.[2]===id(30))?{id:id(30),company_id:me?.company_id}:null;
+ if(q.table==='plants'&&q.fields.includes('companies!inner(active)'))data=[{id:id(30),company_id:id(20),name:'Čelić'}];
  if(q.table==='locations')data=q.one?{id:id(40),plant_id:id(30),company_id:id(20)}:[];
  if(q.table==='maintenance_tasks')data=q.one?{id:id(200)}:[];
  if(q.table==='eso_attachments'){
@@ -66,6 +67,7 @@ function reply(q){
  return {data,error:null,count:q.options?.head?1205:(Array.isArray(data)?data.length:1)};
 }
 const db={from:t=>new Query(t),rpc:async(name,args)=>{calls.push({type:'rpc',name,args});return {data:name==='eso_consume_login_limit_v622'?rateAllowed:name==='eso_metrics_v628'?{year:2027,currentMonth:10,reporters:[],resolvers:[],monthly:[],closureRates:{},plants:[]}:rpcData,error:rpcError};},storage:{from:bucket=>({
+ download:async p=>{calls.push({type:'download',path:p});return {data:null,error:{statusCode:404}};},
  upload:async(p,data,options)=>{calls.push({type:'upload',path:p,options});return {error:null};},
  remove:async(paths)=>{calls.push({type:'remove',paths});return {error:null};},
  createSignedUrls:async(paths,seconds)=>{calls.push({type:'sign',paths,seconds});return {data:paths.map(p=>({path:p,signedUrl:'https://synthetic.invalid/'+p})),error:null};}
@@ -95,17 +97,47 @@ function load(file,actualServer=false){
   if(n.startsWith('.')){const relative=path.relative(root,path.resolve(root,path.dirname(file),n))+'.ts';if(fs.existsSync(path.join(root,relative)))return load(relative);}
   return localRequire(n);
  };
- vm.runInNewContext(code,{exports:mod.exports,module:mod,require:requireMock,Buffer,crypto,process,console,File,FormData,Request,Response,URL,setTimeout,clearTimeout},{filename:path.join(root,file)});
+ vm.runInNewContext(code,{exports:mod.exports,module:mod,require:requireMock,Buffer,crypto,process,console,File,Blob,FormData,Request,Response,URL,setTimeout,clearTimeout},{filename:path.join(root,file)});
  return mod.exports;
 }
 function req(method='POST',body={}){return new NextRequest('http://review.invalid/api?reportId='+r.id,{method,...(method==='GET'?{}:{headers:{'content-type':'application/json'},body:JSON.stringify(body)})});}
 async function record(name,kind,run){reset();await run();findings.push({name,status:'PASS'});console.log('PASS: '+name);}
 async function mutate(action,body={}){return load('lib/eso-mutations.ts').mutateReport(req('POST',{reportId:r.id,version:r.revision,action,...body}),'take');}
 async function main(){
- await record('38 protected API methods reject requests without a session','control',async()=>{
-  const publicPaths=new Set(['api/login','api/platform/login','api/logout','api/platform/logout','api/push/public-key','api/cron/reminders','api/profile/password/setup']);let count=0;
+ await record('39 protected API methods reject requests without a session','control',async()=>{
+  const publicPaths=new Set(['api/login','api/platform/login','api/logout','api/platform/logout','api/push/public-key','api/cron/reminders','api/cron/weekly','api/profile/password/setup']);let count=0;
   for(const file of walk(path.join(root,'app/api')).filter(x=>x.endsWith('route.ts'))){const rel=path.relative(path.join(root,'app'),path.dirname(file)).replaceAll(path.sep,'/');if(publicPaths.has(rel))continue;const exports=load(path.relative(root,file));me=null;for(const method of ['GET','POST','PATCH','DELETE'])if(exports[method]){const result=await exports[method](req(method));assert.ok([401,403].includes(result.status),file+' '+method);count++;}}
- assert.equal(count,38);
+ assert.equal(count,39);
+ });
+ await record('weekly reports enforce session role, scope, and cron secret', 'control',async()=>{
+ const weekly=load('app/api/management/weekly/route.ts'),cron=load('app/api/cron/weekly/route.ts');
+ for(const role of ['employee','supervisor','maintenance']){me.role=role;assert.equal((await weekly.GET(req('GET'))).status,403)}
+ for(const role of ['management','admin','super_admin']){me.role=role;assert.equal((await weekly.GET(new Request('http://review.invalid/?plant='+id(99)))).status,403)}
+ delete process.env.CRON_SECRET;assert.equal((await cron.GET(req('GET'))).status,503);
+ process.env.CRON_SECRET='SyntheticCronOnly';assert.equal((await cron.GET(req('GET'))).status,401);delete process.env.CRON_SECRET;
+ assert.equal(calls.length,0);
+ });
+ await record('weekly PDF is scoped to the active site, stored privately and readable on demand','control',async()=>{
+ me.role='management';
+ const weekly=load('app/api/management/weekly/route.ts');
+ const result=await weekly.GET(req('GET'));
+ assert.equal(result.status,200);
+ assert.equal(result.headers.get('content-type'),'application/pdf');
+ assert.equal(Buffer.from(await result.arrayBuffer()).subarray(0,4).toString(),'%PDF');
+ const report=calls.find(q=>q.table==='eso_reports');
+ assert.ok(report.ops.some(o=>o[1]==='company_id'&&o[2]===me.company_id));
+ assert.ok(report.ops.some(o=>o[1]==='plant_id'&&o[2]===me.plant_id));
+ assert.ok(report.ops.some(o=>o[1]==='reclassified_to_voe'&&o[2]===false));
+ assert.ok(report.ops.some(o=>o[1]==='status'&&o[3]==='rejected'));
+ const path=calls.find(c=>c.type==='download').path;
+ assert.ok(path.startsWith(me.company_id+'/'+me.plant_id+'/management/weekly/'));
+ process.env.CRON_SECRET='SyntheticCronOnly';
+ const cron=await load('app/api/cron/weekly/route.ts').GET(new Request('http://review.invalid/',{headers:{authorization:'Bearer SyntheticCronOnly'}}));
+ delete process.env.CRON_SECRET;
+ assert.equal(cron.status,200);
+ assert.equal((await cron.json()).saved,1);
+ const upload=calls.find(c=>c.type==='upload');
+ assert.equal(upload.path,path);assert.equal(upload.options.upsert,false);
  });
  await record('ESO star writes through the multi-vote RPC','control',async()=>{me.role='management';const result=await load('app/api/reports/star/route.ts').POST(req('POST',{reportId:r.id,starred:true}));assert.equal(result.status,200);const call=calls.find(x=>x.type==='rpc');assert.equal(call.name,'eso_toggle_star_v625');assert.equal(call.args.p_actor,me.id);assert.equal(call.args.p_report,r.id);assert.equal(call.args.p_starred,true);});
  await record('bulk annual target update is scoped and leaves inactive users alone','control',async()=>{
@@ -278,7 +310,7 @@ async function main(){
  await record('VOE direct submission binds session author and scope, ignoring spoofed ESO source','control',async()=>{const response=await load('app/api/voe/route.ts').POST(req('POST',{category:'other',description:'Synthetic employee suggestion',reporter_id:id(99),company_id:id(99),source_eso_report_id:r.id}));assert.equal(response.status,200);const v=calls.find(c=>c.table==='voe_reports'&&c.method==='insert').value;assert.equal(v.reporter_id,me.id);assert.equal(v.company_id,me.company_id);assert.equal(v.plant_id,me.plant_id);assert.equal(v.source_eso_report_id,undefined);});
  await record('VOE employee list is scoped and employee cannot manage status','control',async()=>{const route=load('app/api/voe/route.ts');assert.equal((await route.GET()).status,200);const q=calls.find(c=>c.table==='voe_reports');for(const [key,val]of [['company_id',me.company_id],['plant_id',me.plant_id],['reporter_id',me.id]])assert.ok(q.ops.some(o=>o[0]==='eq'&&o[1]===key&&o[2]===val));assert.equal((await route.PATCH(req('PATCH',{}))).status,403);});
  await record('VOE review preserves tenant scope and rejects stale updates','control',async()=>{me.role='management';const route=load('app/api/voe/route.ts');const body={id:id(200),category:'other',status:'Closed',adminNote:'Employee response',updatedAt:'2026-01-01T00:00:00Z'};assert.equal((await route.PATCH(req('PATCH',body))).status,200);const q=calls.find(c=>c.table==='voe_reports'&&c.method==='update');assert.equal(q.value.closed_by,me.id);assert.ok(q.ops.some(o=>o[1]==='plant_id'&&o[2]===me.plant_id));assert.equal((await route.PATCH(req('PATCH',{...body,updatedAt:'2025-01-01T00:00:00Z'}))).status,409);});
- console.log(`API CHECKS: ${findings.length} passed; ${38} protected methods verified; no production writes.`);
+ console.log(`API CHECKS: ${findings.length} passed; ${39} protected methods verified; no production writes.`);
 }
 function walk(p){return fs.readdirSync(p,{withFileTypes:true}).flatMap(d=>d.isDirectory()?walk(path.join(p,d.name)):[path.join(p,d.name)]);}
 reset();main().catch(e=>{console.error('FAIL:',e.message);process.exitCode=1;});

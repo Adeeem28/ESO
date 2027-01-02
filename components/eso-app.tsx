@@ -38,6 +38,7 @@ import LoadingStatus from "@/components/loading-status";
 import { FormEvent, useEffect, useRef, useState } from "react";
 import {
   Bell,
+  ChartNoAxesCombined,
   ChevronRight,
   ClipboardList,
   ClipboardCheck,
@@ -74,6 +75,9 @@ import { json, Title, canAdmin, canViewAll } from "./eso-shared";
 import { Dashboard, TrackingData, DashboardSummary } from "./eso-dashboard";
 import { ReportsTable, ReportModal } from "./eso-reports";
 const loading = () => <LoadingStatus />;
+const ManagementAnalytics = dynamic(() => import("./management-analytics"), {
+  loading,
+});
 const Employees = dynamic(
   () => import("./eso-administration").then((m) => m.Employees),
   { loading },
@@ -176,6 +180,7 @@ export default function ESOApp({ companyCode }: { companyCode?: string } = {}) {
     historyFlight = useRef<Promise<ESOReport[]> | null>(null),
     historyEpoch = useRef(0);
   const needsHistory = [
+    "analytics",
     "exports",
     "maintenance",
     "employees",
@@ -648,6 +653,12 @@ export default function ESOApp({ companyCode }: { companyCode?: string } = {}) {
                   onClick={() => go("all-reports")}
                 />
                 <Nav
+                  icon={<ChartNoAxesCombined size={17} />}
+                  label="Management Analytics"
+                  active={view === "analytics"}
+                  onClick={() => go("analytics")}
+                />
+                <Nav
                   icon={<Download size={17} />}
                   label="Data & Reports"
                   active={view === "exports"}
@@ -969,6 +980,18 @@ export default function ESOApp({ companyCode }: { companyCode?: string } = {}) {
               reload={load}
             />
           )}
+          {view === "analytics" &&
+            canViewAll(currentUser.role) &&
+            history !== null && (
+              <ManagementAnalytics
+                user={currentUser}
+                users={users}
+                reports={history}
+                rates={tracking?.monthlyTargets}
+                onOpen={setSelected}
+                onRefresh={refresh}
+              />
+            )}
           {view === "exports" && (
             <Exports
               departments={departments}
@@ -1436,6 +1459,7 @@ export type View =
   | "locations"
   | "plants"
   | "exports"
+  | "analytics"
   | "voe-submit"
   | "voe-history"
   | "voe-all"

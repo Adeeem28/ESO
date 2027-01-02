@@ -7,7 +7,7 @@ for(const role of ['Employee','Maintenance','Supervisor','Management','Admin','S
  assert.equal(await nav.locator('.quick-tab-chevron').count(),0);
  assert.deepEqual(await nav.locator('.quick-tab>span').allTextContents(),['Home','My ESO','Report','Voice','Tools']);
  const viewAll=['Management','Admin','Super Admin'].includes(role),admin=['Admin','Super Admin'].includes(role),maintain=true;
- for(const [index,expected]of [[1,[true,true,viewAll,viewAll,true,true]],[3,[true,true,viewAll]],[4,[role==='Super Admin',admin,admin,admin,maintain]]]){
+ for(const [index,expected]of [[1,[true,true,viewAll,...(viewAll?[true]:[]),viewAll,true,true]],[3,[true,true,viewAll]],[4,[role==='Super Admin',admin,admin,admin,maintain]]]){
   await nav.locator('.quick-tab').nth(index).click();
   assert.deepEqual(await nav.locator('.quick-panel-items button').evaluateAll(bs=>bs.map(b=>!b.disabled)),expected);
   const geometry=await nav.evaluate(n=>({panel:n.querySelector('.quick-panel').getBoundingClientRect().bottom,tabs:n.getBoundingClientRect().top}));assert.ok(geometry.panel<geometry.tabs);

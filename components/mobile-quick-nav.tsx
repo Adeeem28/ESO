@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import { ChartNoAxesCombined } from "lucide-react";
 import { Home, ClipboardList, Plus, MessageSquare, Settings, FileText, Download, Trophy, Database, Users, MapPin, Wrench, ChevronRight, LockKeyhole, X, type LucideIcon } from "lucide-react";
 import type { User } from "@/types";
 import type { View } from "./eso-app";
@@ -21,6 +22,7 @@ export default function MobileQuickNav({ user, view, go }: { user: User; view: V
       { view: "report", label: "Report ESO", icon: Plus, allowed: true },
       { view: "my-history", label: "My ESO History", icon: ClipboardList, allowed: true },
       { view: "all-reports", label: "All ESO Reports", icon: FileText, allowed: canViewAll(user.role) },
+      ...(canViewAll(user.role) ? [{ view: "analytics" as const, label: "Management Analytics", icon: ChartNoAxesCombined, allowed: true }] : []),
       { view: "exports", label: "Export data and reports", icon: Download, allowed: canViewAll(user.role) },
       { view: "hunt", label: "ESO Hunt", icon: Trophy, allowed: true },
       { view: "gemba", label: "Gemba Walk", icon: ClipboardList, allowed: true },

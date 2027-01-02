@@ -1,0 +1,617 @@
+.app-shell .ma {
+  display: grid;
+  gap: 16px;
+  font-variant-numeric: tabular-nums;
+  min-width: 0;
+}
+.ma
+  :is(
+    .ma-heading,
+    .ma-tools,
+    .ma-actions,
+    .ma-panel h2,
+    .ma-kpis button > span,
+    .ma-forecast strong,
+    .ma-tools > span,
+    .ma-month,
+    .ma-series > div:first-child,
+    .ma-progress > div
+  ) {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.ma
+  :is(
+    .ma-heading,
+    .ma-tools,
+    .ma-month,
+    .ma-series > div:first-child,
+    .ma-progress > div
+  ) {
+  justify-content: space-between;
+}
+.ma :is(.ma-heading, .ma-tools, .ma-month) {
+  flex-wrap: wrap;
+}
+.ma :is(.ma-actions, .ma-tools, .ma-kpis, .ma-panel) button {
+  font: inherit;
+  font-weight: 700;
+  color: inherit;
+  cursor: pointer;
+  border: none;
+  background: transparent;
+  min-width: 0;
+  transition:
+    background 0.18s,
+    box-shadow 0.18s;
+}
+.ma .ma-actions button {
+  min-height: 48px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  padding: 6px 14px;
+  border-radius: 12px;
+  font-size: 14px;
+  background: var(--panel);
+  border: 1px solid var(--border);
+  color: var(--blue);
+}
+.ma .ma-actions .ma-download {
+  background: #205ae3;
+  color: white;
+  text-align: left;
+  border-color: #205ae3;
+}
+.ma-download small {
+  display: block;
+  font-size: 11px;
+  font-weight: 500;
+}
+.ma-tools > div,
+.ma-sort {
+  min-width: 0;
+  display: flex;
+  padding: 4px;
+  border: 1px solid var(--border);
+  border-radius: 13px;
+  background: var(--panel);
+  gap: 3px;
+}
+.ma :is(.ma-tools > div, .ma-sort) button {
+  overflow-wrap: anywhere;
+  white-space: normal;
+  font-size: 13px;
+  padding: 7px 15px;
+  border-radius: 9px;
+  min-height: 36px;
+  color: var(--muted);
+}
+.ma :is(.ma-tools > div, .ma-sort) button[aria-pressed="true"] {
+  background: #225ae2;
+  color: white;
+}
+.ma-tools > span {
+  color: var(--muted);
+  font-size: 13px;
+  font-weight: 650;
+}
+.ma .ma-kpis,
+.ma .ma-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 12px;
+}
+.ma .ma-grid {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 16px;
+  align-items: start;
+}
+.ma .ma-kpis button,
+.ma .ma-panel {
+  border: 1px solid var(--border);
+  border-radius: var(--ui-radius-lg);
+  padding: 18px;
+  background: var(--panel);
+  box-shadow: var(--ui-shadow);
+  min-width: 0;
+}
+.ma .ma-kpis button {
+  text-align: left;
+  position: relative;
+  padding: 15px 18px;
+}
+.ma-kpis button > span {
+  font-size: 13px;
+  color: var(--muted);
+}
+.ma-kpis button > svg {
+  position: absolute;
+  right: 15px;
+  bottom: 21px;
+  color: var(--muted);
+}
+.ma-kpis b {
+  display: block;
+  font-size: clamp(23px, 2vw, 31px);
+  letter-spacing: -0.04em;
+  margin-top: 4px;
+  overflow-wrap: anywhere;
+}
+.ma-kpis span svg,
+.ma-panel h2 svg {
+  flex: none;
+  color: var(--blue);
+}
+.ma-kpis button:nth-child(2) svg:first-child,
+.ma-kpis button:nth-child(3) svg:first-child,
+.ma-kpis button:nth-child(3) b {
+  color: var(--green);
+}
+.ma-forecast {
+  background:
+    radial-gradient(ellipse at 95% 100%, #184993 0%, transparent 60%),
+    linear-gradient(115deg, #0c2243, #113262);
+  color: white;
+  border-radius: 18px;
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  gap: clamp(20px, 4vw, 68px);
+  align-items: center;
+  padding: 21px 25px;
+  font-size: 13px;
+}
+.ma-forecast strong {
+  font-size: 15px;
+}
+.ma-forecast strong svg,
+.ma-gap b {
+  color: #72edce;
+}
+.ma-number,
+.ma-gap b {
+  font-size: 29px;
+  letter-spacing: -0.03em;
+  font-weight: 800;
+}
+.ma-forecast small,
+.ma-forecast span:not(strong span) {
+  color: #c3d6ef;
+  font-size: 13px;
+}
+.ma-number small {
+  font-size: 18px;
+}
+.ma-progress .ma-track {
+  position: relative;
+  background: #ffffff28;
+  height: 10px;
+  border-radius: 16px;
+  margin: 12px 0;
+  overflow: hidden;
+}
+.ma-track > * {
+  height: 100%;
+  border-radius: 12px;
+  position: absolute;
+  background: #548efd;
+}
+.ma-track > b {
+  background: #66e5c6;
+}
+.ma-gap {
+  display: grid;
+  justify-items: end;
+}
+.ma .ma-panel h2 {
+  margin: 0;
+  font-size: 18px;
+  line-height: 1.35;
+  letter-spacing: -0.03em;
+  flex-wrap: wrap;
+}
+.ma-panel h2 svg {
+  width: 20px;
+  height: 20px;
+}
+.ma-panel h2 small {
+  font-size: 12px;
+  background: var(--soft);
+  border-radius: 7px;
+  padding: 4px 7px;
+  color: var(--muted);
+  margin-left: auto;
+  letter-spacing: 0;
+}
+.ma .ma-panel p {
+  font-size: 13px;
+  color: var(--muted);
+  margin: 7px 0 15px;
+  line-height: 1.55;
+}
+.ma .ma-panel .ma-empty {
+  text-align: center;
+  background: var(--soft);
+  padding: 22px 10px;
+  border-radius: 12px;
+}
+.ma-panel summary {
+  cursor: pointer;
+  font-weight: 750;
+  font-size: 14px;
+}
+.ma-matrix > div,
+.ma-legend,
+.ma .ma-pareto > button,
+.ma-columns {
+  display: grid;
+  align-items: center;
+  grid-template-columns: minmax(0, 2.2fr) repeat(4, minmax(0, 1fr));
+  gap: 5px;
+  margin: 4px 0;
+  text-align: center;
+  font-size: 14px;
+}
+.ma :is(.ma-matrix > div:first-child, .ma-legend, div.ma-sort + .ma-columns) {
+  padding-bottom: 7px;
+  color: var(--muted);
+  font-weight: 700;
+  font-size: 12px;
+  overflow-wrap: anywhere;
+}
+.ma .ma-matrix button {
+  min-height: 39px;
+  font-size: 14px;
+  padding: 4px;
+  background: var(--soft);
+  border-radius: 8px;
+  overflow-wrap: anywhere;
+}
+.ma .ma-matrix button:disabled {
+  color: var(--muted);
+  cursor: default;
+}
+.ma .ma-matrix button:first-child,
+.ma :is(.ma-matrix, .ma-legend, .ma-columns) span:first-child {
+  text-align: left;
+}
+.ma .ma-matrix button:first-child {
+  background: none;
+  font-size: 13px;
+  padding-inline: 0;
+}
+.ma-matrix button[data-level="0"] {
+  --tone: #f04454;
+}
+.ma-matrix button[data-level="1"] {
+  --tone: #f58325;
+}
+.ma-matrix button[data-level="2"] {
+  --tone: #f8c945;
+}
+.ma-matrix button[data-level="3"] {
+  --tone: #2bc89a;
+}
+.ma .ma-matrix button:not(:disabled)[data-level] {
+  background: color-mix(in srgb, var(--tone) var(--heat), var(--panel));
+}
+.ma .ma-expand {
+  margin-top: 10px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  width: 100%;
+  color: var(--blue);
+  font-size: 13px;
+  min-height: 36px;
+}
+.ma-expand[aria-expanded="true"] svg {
+  transform: rotate(180deg);
+}
+.ma .ma-pareto > button,
+.ma-legend {
+  grid-template-columns: minmax(0, 1fr) 62px 92px;
+}
+.ma .ma-pareto > button {
+  width: 100%;
+  text-align: center;
+  padding: 4px 0;
+  font-size: 13px;
+  min-height: 40px;
+}
+.ma-pareto > button > span:first-child {
+  text-align: left;
+}
+.ma-pareto i,
+.ma-pareto i b {
+  display: block;
+  height: 5px;
+  background: var(--soft);
+  border-radius: 4px;
+  margin-top: 5px;
+}
+.ma-pareto i b {
+  background: var(--blue);
+}
+.ma-focus {
+  color: var(--green);
+}
+.ma-series {
+  font-size: 14px;
+  margin: 18px 0 32px;
+  color: var(--blue);
+}
+.ma-series.closure {
+  color: var(--green);
+}
+.ma-series b {
+  font-size: 18px;
+}
+.ma-plot {
+  position: relative;
+  display: flex;
+  height: 84px;
+  background: repeating-linear-gradient(
+    to top,
+    var(--border) 0 1px,
+    transparent 1px 33.33%
+  );
+}
+.ma-plot svg {
+  position: absolute;
+  inset: 0;
+  height: 100%;
+  width: 100%;
+  pointer-events: none;
+}
+.ma .ma-plot button {
+  position: relative;
+  height: 100%;
+  font-size: 12px;
+  padding: 0;
+}
+.ma .ma-plot button[aria-pressed="true"] {
+  background: color-mix(in srgb, currentColor 9%, transparent);
+  border-radius: 8px;
+}
+.ma-plot button > span,
+.ma-plot button > i {
+  position: absolute;
+  left: 50%;
+  transform: translate(-50%, -50%);
+}
+.ma-plot button > span {
+  top: calc(100% + 13px);
+  font-size: 11px;
+  color: var(--muted);
+}
+.ma-plot button > i {
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  background: currentColor;
+  box-shadow: 0 0 0 2px var(--panel);
+}
+.ma-plot button[aria-pressed="true"] > i {
+  width: 12px;
+  height: 12px;
+}
+.ma .ma-month {
+  padding: 6px 10px;
+  background: var(--soft);
+  font-size: 13px;
+  border-radius: 10px;
+}
+.ma .ma-month button,
+.ma .ma-columns button {
+  color: var(--blue);
+  min-height: 35px;
+  padding: 2px;
+}
+.ma-sort {
+  background: var(--soft);
+  margin-bottom: 12px;
+}
+.ma .ma-sort button {
+  flex: 1;
+  padding: 3px;
+  font-size: 12px;
+}
+.ma-columns {
+  grid-template-columns: 1.8fr repeat(4, minmax(0, 1fr));
+  font-size: 13px;
+  overflow-wrap: anywhere;
+  border-bottom: 1px solid var(--border);
+  margin: 0;
+  padding: 6px 0;
+}
+.ma-columns small {
+  display: block;
+  color: var(--muted);
+  font-size: 11px;
+}
+.ma-columns b:last-child {
+  color: var(--green);
+}
+@media (hover: hover) {
+  .ma :is(.ma-kpis, .ma-panel, .ma-actions) button:hover:not(:disabled) {
+    box-shadow:
+      inset 0 0 0 1px var(--blue),
+      var(--ui-shadow-hover);
+    border-radius: 9px;
+  }
+}
+.ma-gap[data-behind="true"] b {
+  color: #ffbc86;
+}
+.ma .ma-panel .ma-expand {
+  color: var(--blue);
+  font-size: 13px;
+}
+.ma .ma-panel .ma-sort button {
+  padding-inline: 5px;
+  font-size: 12px;
+}
+.ma .ma-kpis button {
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+}
+.ma .ma-kpis button b {
+  max-width: calc(100% - 14px);
+}
+.ma .ma-panel .ma-columns button {
+  color: var(--blue);
+  font-size: inherit;
+}
+.ma .ma-panel .ma-columns b:last-child {
+  color: var(--green);
+}
+@media (max-width: 450px) {
+  .ma .ma-columns span:first-child {
+    overflow-wrap: anywhere;
+  }
+  .ma .ma-kpis button b {
+    font-size: 22px;
+  }
+  .ma .ma-panel .ma-sort button {
+    font-size: 11px;
+  }
+  .ma .ma-kpis button > span svg {
+    flex: none;
+  }
+}
+
+@media (max-width: 1050px) {
+  .ma .ma-grid {
+    grid-template-columns: 1fr;
+  }
+}
+@media (max-width: 750px) {
+  .app-shell .ma,
+  .ma .ma-grid {
+    gap: 12px;
+  }
+  .ma .ma-kpis {
+    grid-template-columns: 1fr 1fr;
+    gap: 8px;
+  }
+  .ma .ma-panel,
+  .ma .ma-kpis button {
+    padding: 14px;
+  }
+  .ma .ma-heading .page-title {
+    width: auto;
+    flex: 1;
+  }
+  .ma-heading .ma-actions {
+    flex: 1 0 100%;
+  }
+  .ma-heading .ma-actions .ma-download {
+    flex: 1;
+  }
+  .ma .ma-heading .ma-actions .ma-download span {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    flex-wrap: wrap;
+    justify-content: center;
+  }
+  .ma .ma-tools > div {
+    width: 100%;
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+  .ma .ma-tools > div button {
+    flex: 1;
+    padding: 3px;
+    font-size: 12px;
+  }
+  .ma .ma-tools > span {
+    font-size: 12px;
+  }
+  .ma .ma-panel h2 {
+    font-size: 16px;
+  }
+  .ma .ma-forecast {
+    grid-template-columns: 1fr auto;
+    padding: 16px;
+    gap: 14px;
+  }
+  .ma-forecast .ma-progress {
+    grid-area: 2/1/3/3;
+  }
+  .ma-forecast strong {
+    font-size: 13px;
+  }
+  .ma-forecast small,
+  .ma-forecast span:not(strong span) {
+    font-size: 12px;
+  }
+  .ma-forecast .ma-gap {
+    max-width: 122px;
+    text-align: right;
+  }
+  .ma-forecast .ma-gap b,
+  .ma-number {
+    font-size: 24px;
+  }
+  .ma .ma-kpis button > span {
+    font-size: 12px;
+    gap: 5px;
+  }
+  .ma .ma-kpis button > svg {
+    right: 11px;
+    bottom: 17px;
+  }
+  .ma .ma-kpis button {
+    padding: 12px;
+  }
+  .ma .ma-columns {
+    font-size: 12px;
+    gap: 2px;
+  }
+  .ma .ma-pareto > button,
+  .ma-legend {
+    grid-template-columns: minmax(0, 1fr) 43px 72px;
+  }
+  .ma :is(.ma-matrix > div:first-child, .ma-legend, div.ma-sort + .ma-columns) {
+    font-size: 10px;
+  }
+  .ma .ma-matrix button {
+    font-size: 12px;
+  }
+  .ma-plot button > span {
+    font-size: 10px;
+  }
+}
+@media (max-width: 380px) {
+  .ma .ma-tools > div {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .ma .ma-panel {
+    padding: 11px;
+  }
+  .ma .ma-kpis button > svg {
+    display: none;
+  }
+  .ma .ma-kpis button > span {
+    font-size: 11px;
+  }
+  .ma .ma-forecast {
+    gap: 8px;
+  }
+  .ma .ma-panel h2 {
+    font-size: 15px;
+  }
+  .ma .ma-columns,
+  .ma .ma-columns small {
+    font-size: 10px;
+  }
+  .ma-plot button > span {
+    font-size: 9px;
+  }
+}
