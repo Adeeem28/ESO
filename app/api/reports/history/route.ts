@@ -40,7 +40,14 @@ export async function GET(request: Request) {
       : null;
   if (assigned) {
     if (id) assigned.eq("id", id);
-    else assigned.in("status", ["assigned", "in_progress", "waiting"]);
+    else
+      assigned.in("status", [
+        "assigned",
+        "in_progress",
+        "waiting",
+        "completed",
+        "closed",
+      ]);
   }
   const [rows, people, tasks] = await Promise.all([
     fetchAll(query.order("reported_at", { ascending: false }).order("id")),

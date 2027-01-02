@@ -183,6 +183,10 @@ async function main(){
   const assigned=calls.find(c=>c.table==='eso_reports'&&c.fields.includes('!inner'));
   for(const [key,value] of [['company_id',me.company_id],['plant_id',me.plant_id],['maintenance_tasks.assigned_to',me.id],['id',id(100)]])assert.ok(assigned.ops.some(o=>o[0]==='eq'&&o[1]===key&&o[2]===value));
   for(const [key,value] of [['company_id',me.company_id],['plant_id',me.plant_id],['reporter_id',me.id],['id',id(100)]])assert.ok(query.ops.some(o=>o[0]==='eq'&&o[1]===key&&o[2]===value));
+  await route.GET(new Request('http://test/api/reports/history'));
+  const queue=calls.find(c=>c.table==='eso_reports'&&c.fields.includes('!inner')&&c.ops.some(o=>o[0]==='in'&&o[1]==='status'));
+  assert.ok(queue.ops.some(o=>o[0]==='eq'&&o[1]==='maintenance_tasks.assigned_to'&&o[2]===me.id));
+  assert.deepEqual(Array.from(queue.ops.find(o=>o[0]==='in'&&o[1]==='status')[2]),['assigned','in_progress','waiting','completed','closed']);
   const before=calls.length;
   assert.equal((await route.GET(new Request('http://test/api/reports/history?id=bad'))).status,400);assert.equal(calls.length,before);
  });

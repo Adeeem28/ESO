@@ -1,4 +1,5 @@
 "use client";
+import { createPortal } from "react-dom";
 import { confirmSave } from "./workspace-tools";
 import {
   Leaf,
@@ -8,7 +9,6 @@ import {
   Columns2,
   ChevronLeft,
   ChevronRight,
-  Search,
 } from "lucide-react";
 import LocationPicker from "./location-picker";
 import { LocalizedText } from "./i18n";
@@ -20,7 +20,6 @@ import {
   CheckCheck as ActionCheckCheck,
   RefreshCw as ActionRefreshCw,
   ChevronDown as ActionChevronDown,
-  ListFilter as ActionListFilter,
   UserPlus as ActionUserPlus,
 } from "lucide-react";
 import LoadingStatus from "@/components/loading-status";
@@ -986,13 +985,22 @@ function TaskNotes({
   detail,
   busy,
   onSave,
+  mode,
+  setMode,
+  board,
 }: {
+  mode: "comment" | "reject" | null;
+  setMode: (mode: "comment" | "reject" | null) => void;
+  board: boolean;
   detail: any;
   busy: boolean;
   onSave: (action: string, note: string) => Promise<boolean>;
 }) {
-  const [mode, setMode] = useState<"comment" | "reject" | null>(null),
-    [note, setNote] = useState("");
+  const [note, setNote] = useState("");
+  const composer = useRef<HTMLFormElement>(null);
+  useEffect(() => {
+    if (board && mode) composer.current?.scrollIntoView({ block: "nearest" });
+  }, [board, mode]);
   const switchMode = (value: typeof mode) => {
     setMode(value);
     setNote("");
@@ -1032,7 +1040,7 @@ function TaskNotes({
       )}
       {!mode ? (
         <div className="note-actions">
-          {detail.permissions.comment && (
+          {!board && detail.permissions.comment && (
             <button
               type="button"
               className="outline-btn"
@@ -1057,6 +1065,7 @@ function TaskNotes({
         </div>
       ) : (
         <form
+          ref={composer}
           onSubmit={async (e) => {
             e.preventDefault();
             if (note.trim() && (await onSave(mode, note.trim())))
@@ -1177,13 +1186,21 @@ export function ReportWorkspace({
   locations,
   users,
   onChanged,
+  board,
 }: {
+  board?: {
+    footer: HTMLDivElement | null;
+    top: React.ReactNode;
+    scrollTop: () => void;
+    afterSave: (status: string, assigned?: string) => Promise<void>;
+  };
   report: ESOReport;
   currentUser: User;
   locations: Location[];
   users: User[];
   onChanged: () => Promise<void>;
 }) {
+  const [noteMode, setNoteMode] = useState<"comment" | "reject" | null>(null);
   const [viewPhoto, setViewPhoto] = useState<string>();
   const [detail, setDetail] = useState<any>(null),
     [error, setError] = useState(""),
@@ -1211,9 +1228,23 @@ export function ReportWorkspace({
       active = false;
     };
   }, [report.id, report.revision]);
+  useEffect(() => {
+    if (mode !== "view") board?.scrollTop();
+  }, [mode]);
   const saved = async () => {
     confirmSave();
     setMode("view");
+    setNoteMode(null);
+    if (board) {
+      try {
+        const updated = await load();
+        await board.afterSave(updated.report.status, updated.task?.assigned_to);
+      } catch (e: any) {
+        setError(e.message);
+        await onChanged();
+      }
+      return;
+    }
     await load();
     await onChanged();
   };
@@ -1314,59 +1345,114 @@ export function ReportWorkspace({
         />
       </section>
     );
+  const taskActions = (
+    <>
+      {" "}
+      {detail.permissions.take && (
+        <button className="outline-btn" disabled={busy} onClick={() => take()}>
+          <Hand size={17} aria-hidden="true" />
+          <span>TAKE TASK</span>
+        </button>
+      )}
+      {detail.permissions.start && (
+        <button
+          className="outline-btn"
+          disabled={busy}
+          onClick={() => take("start")}
+        >
+          <Play size={17} aria-hidden="true" />
+          <span>START TASK</span>
+        </button>
+      )}
+      {detail.permissions.complete && (
+        <button
+          className="primary-btn"
+          disabled={busy}
+          onClick={() => setMode("complete")}
+        >
+          <CheckCircle2 size={17} aria-hidden="true" />
+          <span>
+            {detail.task?.assigned_to ? "COMPLETE ESO" : "TAKE & RESOLVE"}
+          </span>
+        </button>
+      )}
+      {detail.permissions.editCompletion && (
+        <button
+          className="outline-btn"
+          disabled={busy}
+          onClick={() => setMode("complete")}
+        >
+          <ClipboardCheck size={17} aria-hidden="true" />
+          <span>EDIT COMPLETION</span>
+        </button>
+      )}
+    </>
+  );
   return (
     <section className="eso-workspace">
-      {error && <p className="form-error">{error}</p>}
-      <FittedDetailActions>
-        {detail.permissions.edit && (
-          <button className="outline-btn" onClick={() => setMode("edit")}>
-            <Pencil size={17} aria-hidden="true" />
-            <span>EDIT ESO</span>
-          </button>
-        )}
-        {detail.permissions.take && (
+      {error && (
+        <p className="form-error" role="alert">
+          {error}
+        </p>
+      )}
+      {board ? (
+        <>
+          {board.top}
+          {board.footer &&
+            !noteMode &&
+            createPortal(
+              <>
+                {detail.permissions.comment && (
+                  <button
+                    className="outline-btn"
+                    disabled={busy}
+                    onClick={() => setNoteMode("comment")}
+                  >
+                    <MessageSquarePlus size={17} />
+                    Add comment
+                  </button>
+                )}
+                {taskActions}
+              </>,
+              board.footer,
+            )}
+        </>
+      ) : (
+        <FittedDetailActions>
+          {detail.permissions.edit && (
+            <button className="outline-btn" onClick={() => setMode("edit")}>
+              <Pencil size={17} aria-hidden="true" />
+              <span>EDIT ESO</span>
+            </button>
+          )}
+          {taskActions}
           <button
-            className="outline-btn"
-            disabled={busy}
-            onClick={() => take()}
+            className="outline-small"
+            onClick={() => load().catch((e) => setError(e.message))}
           >
-            <Hand size={17} aria-hidden="true" />
-            <span>TAKE TASK</span>
+            <RefreshCw size={17} aria-hidden="true" />
+            <span>REFRESH DETAIL</span>
           </button>
-        )}
-        {detail.permissions.start && (
-          <button
-            className="outline-btn"
-            disabled={busy}
-            onClick={() => take("start")}
-          >
-            <Play size={17} aria-hidden="true" />
-            <span>START TASK</span>
-          </button>
-        )}
-        {detail.permissions.complete && (
-          <button className="primary-btn" onClick={() => setMode("complete")}>
-            <CheckCircle2 size={17} aria-hidden="true" />
-            <span>
-              {detail.task?.assigned_to ? "COMPLETE ESO" : "TAKE & RESOLVE"}
-            </span>
-          </button>
-        )}
-        {detail.permissions.editCompletion && (
-          <button className="outline-btn" onClick={() => setMode("complete")}>
-            <ClipboardCheck size={17} aria-hidden="true" />
-            <span>EDIT COMPLETION</span>
-          </button>
-        )}
+        </FittedDetailActions>
+      )}
+      <TaskNotes
+        board={!!board}
+        mode={noteMode}
+        setMode={setNoteMode}
+        detail={detail}
+        busy={busy}
+        onSave={take}
+      />
+      {board && !noteMode && detail.permissions.edit && (
         <button
-          className="outline-small"
-          onClick={() => load().catch((e) => setError(e.message))}
+          className="outline-small queue-edit"
+          disabled={busy}
+          onClick={() => setMode("edit")}
         >
-          <RefreshCw size={17} aria-hidden="true" />
-          <span>REFRESH DETAIL</span>
+          <Pencil size={15} />
+          EDIT ESO
         </button>
-      </FittedDetailActions>
-      <TaskNotes detail={detail} busy={busy} onSave={take} />
+      )}
       {detail.additionalLocations.length > 0 && (
         <div className="detail-block">
           <span>Additional locations</span>
@@ -1377,175 +1463,145 @@ export function ReportWorkspace({
           </p>
         </div>
       )}
-      {!detail.report.good_observation && (
-        <div className="attachment-grid">
-          {viewPhoto &&
-            detail.photos.some((p: Photo) => p.id === viewPhoto && p.url) && (
-              <EvidenceViewer
-                photos={detail.photos.filter((p: Photo) => p.url)}
-                id={viewPhoto}
-                close={() => setViewPhoto(undefined)}
-              />
-            )}
-          {["report", "completion", "corrective_action"]
-            .filter(
-              (type) =>
-                type !== "corrective_action" ||
-                detail.photos.some((p: Photo) => p.type === type),
-            )
-            .map((type) => (
-              <div key={type}>
-                <h4>
-                  {type === "report"
-                    ? "Before photos"
-                    : type === "completion"
-                      ? "After photos"
-                      : "Corrective action photos"}
-                </h4>
-                <div className="eso-photo-grid">
-                  {detail.photos
-                    .filter((p: Photo) => p.type === type)
-                    .map((p: Photo) => (
-                      <a
-                        key={p.id}
-                        href={p.url}
-                        onClick={(e) => {
-                          if (p.url && !e.ctrlKey && !e.metaKey) {
-                            e.preventDefault();
-                            setViewPhoto(p.id);
-                          }
-                        }}
-                        target="_blank"
-                        rel="noreferrer"
-                      >
-                        {p.url ? (
-                          <img loading="lazy" src={p.url} alt={p.name} />
-                        ) : (
-                          <span>Photo unavailable</span>
-                        )}
-                        <small data-no-translate>{p.name}</small>
-                      </a>
-                    ))}
-                </div>
-                {!detail.photos.some((p: Photo) => p.type === type) && (
-                  <small>No photos submitted.</small>
-                )}
-              </div>
-            ))}
-        </div>
-      )}
-      {hasAudit && (
-        <div className="eso-audit">
-          <h3>Activity / Audit trail</h3>
-          {detail.audit
-            .filter((e: any) => e.action !== "comment")
-            .map((e: any) => (
-              <article key={e.id}>
-                <b>
-                  <LocalizedText>
-                    {e.action
-                      .replaceAll("_", " ")
-                      .replace(/\b\w/g, (c: string) => c.toUpperCase())}
-                  </LocalizedText>{" "}
-                  •{" "}
-                  {e.employees
-                    ? `${e.employees.first_name} ${e.employees.last_name}`
-                    : e.actor_id}
-                </b>
-                <small>
-                  {<LocalizedDate value={e.created_at} format="dateTime" />}
-                </small>
-                <AuditChanges event={e} locations={locations} users={users} />
-              </article>
-            ))}
-          <>
-            {detail.nextBefore && (
-              <button
-                className="outline-small"
-                disabled={busy}
-                onClick={moreAudit}
-              >
-                <ActionChevronDown
-                  size={16}
-                  aria-hidden="true"
-                  className="action-icon"
+      {!detail.report.good_observation &&
+        (!board || detail.photos.length > 0) && (
+          <div className="attachment-grid">
+            {viewPhoto &&
+              detail.photos.some((p: Photo) => p.id === viewPhoto && p.url) && (
+                <EvidenceViewer
+                  photos={detail.photos.filter((p: Photo) => p.url)}
+                  id={viewPhoto}
+                  close={() => setViewPhoto(undefined)}
                 />
-                LOAD MORE ACTIVITY
-              </button>
+              )}
+            {["report", "completion", "corrective_action"]
+              .filter(
+                (type) =>
+                  (!board && type !== "corrective_action") ||
+                  detail.photos.some((p: Photo) => p.type === type),
+              )
+              .map((type) => (
+                <div key={type}>
+                  <h4>
+                    {type === "report"
+                      ? "Before photos"
+                      : type === "completion"
+                        ? "After photos"
+                        : "Corrective action photos"}
+                  </h4>
+                  <div className="eso-photo-grid">
+                    {detail.photos
+                      .filter((p: Photo) => p.type === type)
+                      .map((p: Photo) => (
+                        <a
+                          key={p.id}
+                          href={p.url}
+                          onClick={(e) => {
+                            if (p.url && !e.ctrlKey && !e.metaKey) {
+                              e.preventDefault();
+                              setViewPhoto(p.id);
+                            }
+                          }}
+                          target="_blank"
+                          rel="noreferrer"
+                        >
+                          {p.url ? (
+                            <img loading="lazy" src={p.url} alt={p.name} />
+                          ) : (
+                            <span>Photo unavailable</span>
+                          )}
+                          <small data-no-translate>{p.name}</small>
+                        </a>
+                      ))}
+                  </div>
+                  {!detail.photos.some((p: Photo) => p.type === type) && (
+                    <small>No photos submitted.</small>
+                  )}
+                </div>
+              ))}
+          </div>
+        )}
+      {hasAudit &&
+        (!board ||
+          detail.nextBefore ||
+          detail.legacyHistory.length ||
+          detail.audit.some((e: any) => e.action !== "comment")) && (
+          <div className="eso-audit">
+            <h3>Activity / Audit trail</h3>
+            {detail.audit
+              .filter((e: any) => e.action !== "comment")
+              .map((e: any) => (
+                <article key={e.id}>
+                  <b>
+                    <LocalizedText>
+                      {e.action
+                        .replaceAll("_", " ")
+                        .replace(/\b\w/g, (c: string) => c.toUpperCase())}
+                    </LocalizedText>{" "}
+                    •{" "}
+                    {e.employees
+                      ? `${e.employees.first_name} ${e.employees.last_name}`
+                      : e.actor_id}
+                  </b>
+                  <small>
+                    {<LocalizedDate value={e.created_at} format="dateTime" />}
+                  </small>
+                  <AuditChanges event={e} locations={locations} users={users} />
+                </article>
+              ))}
+            <>
+              {detail.nextBefore && (
+                <button
+                  className="outline-small"
+                  disabled={busy}
+                  onClick={moreAudit}
+                >
+                  <ActionChevronDown
+                    size={16}
+                    aria-hidden="true"
+                    className="action-icon"
+                  />
+                  LOAD MORE ACTIVITY
+                </button>
+              )}
+            </>
+            {detail.legacyHistory.length > 0 && (
+              <details>
+                <summary>Existing status history</summary>
+                {detail.legacyHistory.map((h: any) => (
+                  <article key={h.id}>
+                    <b>
+                      {h.old_status || "Reported"} → {h.new_status}
+                    </b>
+                    <small>
+                      {<LocalizedDate value={h.changed_at} format="dateTime" />}
+                    </small>
+                    <p data-no-translate>{h.note}</p>
+                  </article>
+                ))}
+              </details>
             )}
-          </>
-          <details>
-            <summary>Existing status history</summary>
-            {detail.legacyHistory.map((h: any) => (
-              <article key={h.id}>
-                <b>
-                  {h.old_status || "Reported"} → {h.new_status}
-                </b>
-                <small>
-                  {<LocalizedDate value={h.changed_at} format="dateTime" />}
-                </small>
-                <p data-no-translate>{h.note}</p>
-              </article>
-            ))}
-          </details>
-        </div>
-      )}
+          </div>
+        )}
     </section>
   );
 }
 
-export function TaskWorkspace({
-  currentUser,
-  reports,
+export function AssignTask({
+  assign,
   users,
-  onOpen,
   reload,
+  close,
 }: {
-  currentUser: User;
-  reports: ESOReport[];
+  assign: ESOReport;
   users: User[];
-  onOpen: (r: ESOReport) => void;
   reload: () => Promise<void>;
+  close: () => void;
 }) {
-  const [filter, setFilter] = useState("mine"),
-    [assign, setAssign] = useState<ESOReport | null>(null),
-    [assignee, setAssignee] = useState(""),
+  const [assignee, setAssignee] = useState(""),
     [due, setDue] = useState(""),
     [busy, setBusy] = useState(false),
     [error, setError] = useState("");
-  const admin = ["Admin", "Super Admin"].includes(currentUser.role),
-    employee = currentUser.role === "Employee",
-    active = reports.filter(
-      (r) =>
-        r.status !== "Completed" &&
-        r.status !== "Rejected" &&
-        (!employee || r.assignedTo === currentUser.id),
-    );
-  const [query, setQuery] = useState("");
-  const inGroup = (r: ESOReport, group: string) =>
-    group === "available"
-      ? !r.assignedTo
-      : group === "mine"
-        ? r.assignedTo === currentUser.id
-        : group === "overdue"
-          ? r.overdue
-          : true;
-  const needle = query.toLowerCase().trim();
-  const rows = active
-    .filter(
-      (r) =>
-        inGroup(r, filter) &&
-        (!needle ||
-          [r.esoNo, r.location, r.description, r.assignedToName]
-            .join(" ")
-            .toLowerCase()
-            .includes(needle)),
-    )
-    .sort(
-      (a, b) =>
-        Number(!!b.overdue) - Number(!!a.overdue) ||
-        (a.dueAt || "z").localeCompare(b.dueAt || "z"),
-    );
   const assignTask = async (e: FormEvent) => {
     e.preventDefault();
     if (!assign || busy || !assignee) return;
@@ -1563,7 +1619,7 @@ export function TaskWorkspace({
           dueAt: new Date(due).toISOString(),
         }),
       });
-      setAssign(null);
+      close();
       confirmSave();
       await reload();
     } catch (e: any) {
@@ -1572,169 +1628,52 @@ export function TaskWorkspace({
       setBusy(false);
     }
   };
+
   return (
-    <div className="page">
-      <div className="page-title">
-        <div>
-          <h1>Corrective Action Tasks</h1>
-          <p>
-            {employee
-              ? "Assigned to me"
-              : "Open an available ESO to take it or resolve it immediately."}
-          </p>
-        </div>
-      </div>
-      <div className="task-filters">
-        {[
-          ["mine", "Assigned to me"],
-          ["available", "Available to take"],
-          ["all", "All active"],
-          ["overdue", "Overdue"],
-        ]
-          .filter(([v]) => !employee || v === "mine" || v === "overdue")
-          .map(([v, label]) => (
-            <button
-              key={v}
-              className={filter === v ? "active" : ""}
-              onClick={() => setFilter(v)}
-            >
-              <ActionListFilter
-                size={16}
-                aria-hidden="true"
-                className="action-icon"
-              />
-              {label}
-              <span aria-hidden="true">
-                {active.filter((r) => inGroup(r, v)).length}
-              </span>
-            </button>
-          ))}
-      </div>
-      <label className="task-search">
-        <Search size={18} />
-        <input
-          type="search"
-          aria-label="Search"
-          placeholder="Search ESO, people, locations"
-          value={query}
-          onChange={(e) => setQuery(e.target.value)}
+    <div className="modal-backdrop">
+      <form
+        className="small-modal assign-dialog"
+        role="dialog"
+        aria-modal="true"
+        onSubmit={assignTask}
+      >
+        <h3>Assign {assign.esoNo}</h3>
+        <AssigneePicker
+          users={users}
+          plantId={assign.plantId}
+          value={assignee}
+          onChange={setAssignee}
         />
-      </label>
-      {error && <p className="form-error">{error}</p>}
-      <div className="panel">
-        <div className="task-grid">
-          {rows.map((r) => (
-            <article
-              className={`task-card ${r.overdue ? "task-overdue" : ""}`}
-              key={r.id}
-            >
-              <div className="task-top">
-                <b data-no-translate>{r.esoNo}</b>
-                <span>
-                  {r.urgency}
-                  {r.overdue ? " • OVERDUE" : ""}
-                </span>
-              </div>
-              <div className="task-state">
-                <i data-progress={r.status === "In Progress"} />
-                {r.status}
-              </div>
-              <h4 data-no-translate>{r.location}</h4>
-              <p data-no-translate>{r.description}</p>
-              <small>
-                {r.assignedToName
-                  ? `Assigned: ${r.assignedToName}`
-                  : "Unassigned"}
-              </small>
-              {r.dueAt && (
-                <small>
-                  Due {<LocalizedDate value={r.dueAt} format="dateTime" />}
-                </small>
-              )}
-              <div className="workflow-actions">
-                <button className="primary-small" onClick={() => onOpen(r)}>
-                  <ActionCheckCheck
-                    size={16}
-                    aria-hidden="true"
-                    className="action-icon"
-                  />
-                  {!r.assignedTo ? "TAKE / RESOLVE" : "OPEN / COMPLETE"}
-                </button>
-                {admin && (
-                  <button
-                    className="outline-small"
-                    onClick={() => {
-                      setAssign(r);
-                      setAssignee("");
-                      setDue("");
-                      setError("");
-                    }}
-                  >
-                    <ActionUserPlus
-                      size={16}
-                      aria-hidden="true"
-                      className="action-icon"
-                    />
-                    {r.assignedTo ? "REASSIGN" : "ASSIGN"}
-                  </button>
-                )}
-              </div>
-            </article>
-          ))}
-        </div>
-        {!rows.length && (
-          <div className="empty">
-            {query ? "No matching results" : "No tasks in this view."}
-          </div>
-        )}
-      </div>
-      {assign && (
-        <div className="modal-backdrop">
-          <form
-            className="small-modal assign-dialog"
-            role="dialog"
-            aria-modal="true"
-            onSubmit={assignTask}
+        <label>
+          Due date
+          <input
+            required
+            type="datetime-local"
+            value={due}
+            onChange={(e) => setDue(e.target.value)}
+          />
+        </label>
+        {error && <p className="form-error">{error}</p>}
+        <div className="form-actions">
+          <button
+            type="button"
+            className="outline-btn"
+            disabled={busy}
+            onClick={() => close()}
           >
-            <h3>Assign {assign.esoNo}</h3>
-            <AssigneePicker
-              users={users}
-              plantId={assign.plantId}
-              value={assignee}
-              onChange={setAssignee}
+            <ActionX size={16} aria-hidden="true" className="action-icon" />
+            Cancel
+          </button>
+          <button className="primary-btn" disabled={busy || !assignee}>
+            <ActionUserPlus
+              size={16}
+              aria-hidden="true"
+              className="action-icon"
             />
-            <label>
-              Due date
-              <input
-                required
-                type="datetime-local"
-                value={due}
-                onChange={(e) => setDue(e.target.value)}
-              />
-            </label>
-            {error && <p className="form-error">{error}</p>}
-            <div className="form-actions">
-              <button
-                type="button"
-                className="outline-btn"
-                disabled={busy}
-                onClick={() => setAssign(null)}
-              >
-                <ActionX size={16} aria-hidden="true" className="action-icon" />
-                Cancel
-              </button>
-              <button className="primary-btn" disabled={busy || !assignee}>
-                <ActionUserPlus
-                  size={16}
-                  aria-hidden="true"
-                  className="action-icon"
-                />
-                ASSIGN
-              </button>
-            </div>
-          </form>
+            ASSIGN
+          </button>
         </div>
-      )}
+      </form>
     </div>
   );
 }

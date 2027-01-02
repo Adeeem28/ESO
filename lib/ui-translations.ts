@@ -1,5 +1,18 @@
 // Shared UI messages. Stable identifiers and employee-entered content are not translated.
 export const translations: Record<string, [string, string, string]> = {
+  "Clear filters": ["Ukloni filtere","Filter zurücksetzen","Quitar filtros"],
+  "Filter by urgency": ["Filtriraj po hitnosti","Nach Dringlichkeit filtern","Filtrar por urgencia"],
+  "Tasks and checklists": ["Zadaci i kontrolne liste","Aufgaben und Checklisten","Tareas y listas de control"],
+  "Task details": ["Detalji zadatka","Aufgabendetails","Detalles de la tarea"],
+  "Active tasks": ["Aktivni zadaci","Aktive Aufgaben","Tareas activas"],
+  "Completed tasks": ["Završeni zadaci","Erledigte Aufgaben","Tareas completadas"],
+  "Back to tasks": ["Nazad na zadatke","Zurück zu Aufgaben","Volver a tareas"],
+  "Refresh tasks": ["Osvježi zadatke","Aufgaben aktualisieren","Actualizar tareas"],
+  "View all tasks": ["Svi zadaci","Alle Aufgaben anzeigen","Ver todas las tareas"],
+  "Search tasks": ["Pretraži zadatke","Aufgaben suchen","Buscar tareas"],
+  "No due date": ["Bez roka","Ohne Frist","Sin fecha límite"],
+  "Tomorrow": ["Sutra","Morgen","Mañana"],
+  "All tasks": ["Svi zadaci","Alle Aufgaben","Todas las tareas"],
   "Saved successfully": ["Uspješno spremljeno","Erfolgreich gespeichert","Guardado correctamente"],
   "Search ESO, people, locations": ["Traži ESO, ljude i lokacije","ESO, Personen, Orte suchen","Buscar ESO, personas y lugares"],
   "vs previous week": ["prema prošloj sedmici","zur Vorwoche","vs. semana anterior"],

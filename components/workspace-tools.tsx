@@ -76,7 +76,7 @@ export function WorkspaceSearch({
     if (
       !node ||
       node.open ||
-      document.querySelector(".modal-backdrop,dialog[open],body.nav-open")
+      document.querySelector(".modal-backdrop,dialog[open],body.nav-open,.queue-reader[aria-modal=true]")
     )
       return;
     setQuery("");

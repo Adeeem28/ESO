@@ -54,7 +54,8 @@ import type {
   User,
   VoEReport,
 } from "@/types";
-import { ReportEntry, TaskWorkspace } from "@/components/eso-workflow";
+import { ReportEntry } from "@/components/eso-workflow";
+import { TaskWorkspace, TaskTabs } from "./task-board";
 import { LanguageControl } from "@/components/i18n";
 import { json, Title, canAdmin, canViewAll } from "./eso-shared";
 import { Dashboard, TrackingData, DashboardSummary } from "./eso-dashboard";
@@ -153,11 +154,11 @@ export default function ESOApp({ companyCode }: { companyCode?: string } = {}) {
     "departments",
     "hunt",
   ].includes(view);
-  const invalidateHistory = () => {
+  const invalidateHistory = (keepQueue = false) => {
     historyEpoch.current++;
     historyCache.current = null;
     historyFlight.current = null;
-    setHistory(null);
+    if (!keepQueue) setHistory(null);
     setHistoryError("");
   };
   const getHistory = (): Promise<ESOReport[]> => {
@@ -223,7 +224,12 @@ export default function ESOApp({ companyCode }: { companyCode?: string } = {}) {
     setLoadError("");
     try {
       const d = await json("/api/data");
-      invalidateHistory();
+      invalidateHistory(
+        view === "maintenance" &&
+          currentUser?.id === d.currentUser.id &&
+          currentUser?.plantId === d.currentUser.plantId &&
+          currentUser?.role === d.currentUser.role,
+      );
       setDashboardSummary(d.dashboard || null);
       setCurrentUser(d.currentUser);
       setUsers(d.users);
@@ -721,7 +727,7 @@ export default function ESOApp({ companyCode }: { companyCode?: string } = {}) {
             </div>
           )}
           {needsHistory &&
-            history === null &&
+            (history === null || historyError) &&
             (historyError ? (
               <div className="form-error" role="alert">
                 {historyError}
@@ -762,6 +768,7 @@ export default function ESOApp({ companyCode }: { companyCode?: string } = {}) {
           )}
           {view === "gemba" && (
             <div className="page gemba-page">
+              <TaskTabs active="gemba" go={go} />
               <Title title="Gemba Walk" subtitle="Daily team checklists" />
               <GembaWalk user={currentUser} />
             </div>
@@ -816,6 +823,9 @@ export default function ESOApp({ companyCode }: { companyCode?: string } = {}) {
           )}
           {view === "maintenance" && history !== null && (
             <TaskWorkspace
+              key={currentUser.id}
+              go={go}
+              locations={locations}
               currentUser={currentUser}
               reports={history!}
               users={users}

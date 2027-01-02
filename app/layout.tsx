@@ -5,6 +5,7 @@ import "@fontsource-variable/manrope";
 import "./globals.css";
 import "./interface.css";
 import "./premium.css";
+import "./tasks.css";
 import {AutoTranslator} from "@/components/i18n";
 import SiteFooter from '@/components/site-footer';
 import PWARegister from "@/components/pwa-register";

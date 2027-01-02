@@ -158,7 +158,7 @@ const { chromium } = require("playwright"),
     actor = employee;
     await page.reload();
     await tasks();
-    await click("OPEN / COMPLETE");
+    await page.locator(".queue-pick").first().click();
     await click("START TASK");
     await click("Add comment");
     await page.locator(".task-notes textarea").fill("Waiting for parts");
@@ -170,7 +170,7 @@ const { chromium } = require("playwright"),
       await page.locator(".note-history p").innerText(),
       "Waiting for parts",
     );
-    await page.locator(".modal-head > button").first().click();
+    await page.locator(".queue-back").first().click();
     await page.locator(".quick-report").click();
     await click("Good observation");
     assert.equal(await page.locator(".photo-picker").count(), 0);
@@ -182,7 +182,7 @@ const { chromium } = require("playwright"),
     await page.reload();
     await tasks();
     await click("All active");
-    await click("OPEN / COMPLETE");
+    await page.locator(".queue-pick").first().click();
     await click("Reject ESO");
     assert.ok(
       await page
