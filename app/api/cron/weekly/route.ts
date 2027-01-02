@@ -18,7 +18,7 @@ export async function GET(req: Request) {
   const sites = await fetchAll(
     db
       .from("plants")
-      .select("id,company_id,name,companies!inner(active)")
+      .select("id,company_id,name,companies!plants_company_id_fkey!inner(active)")
       .eq("active", true)
       .eq("companies.active", true)
       .order("id"),

@@ -50,7 +50,7 @@ function reply(q){
  if(q.table==='eso_reports')data=q.one?r:[];
  if(q.table==='employees')data=q.one?me:[];
  if(q.table==='plants')data=q.one&&(q.ops.find(o=>o[0]==='eq'&&o[1]==='id')?.[2]===id(30))?{id:id(30),company_id:me?.company_id}:null;
- if(q.table==='plants'&&q.fields.includes('companies!inner(active)'))data=[{id:id(30),company_id:id(20),name:'Čelić'}];
+ if(q.table==='plants'&&q.fields.includes('companies!plants_company_id_fkey!inner(active)'))data=[{id:id(30),company_id:id(20),name:'Čelić'}];
  if(q.table==='locations')data=q.one?{id:id(40),plant_id:id(30),company_id:id(20)}:[];
  if(q.table==='maintenance_tasks')data=q.one?{id:id(200)}:[];
  if(q.table==='eso_attachments'){
@@ -67,8 +67,8 @@ function reply(q){
  return {data,error:null,count:q.options?.head?1205:(Array.isArray(data)?data.length:1)};
 }
 const db={from:t=>new Query(t),rpc:async(name,args)=>{calls.push({type:'rpc',name,args});return {data:name==='eso_consume_login_limit_v622'?rateAllowed:name==='eso_metrics_v628'?{year:2027,currentMonth:10,reporters:[],resolvers:[],monthly:[],closureRates:{},plants:[]}:rpcData,error:rpcError};},storage:{from:bucket=>({
- download:async p=>{calls.push({type:'download',path:p});return {data:null,error:{statusCode:404}};},
- upload:async(p,data,options)=>{calls.push({type:'upload',path:p,options});return {error:null};},
+ download:async p=>{calls.push({type:'download',bucket,path:p});return {data:null,error:{statusCode:404}};},
+ upload:async(p,data,options)=>{calls.push({type:'upload',bucket,path:p,options});return {error:null};},
  remove:async(paths)=>{calls.push({type:'remove',paths});return {error:null};},
  createSignedUrls:async(paths,seconds)=>{calls.push({type:'sign',paths,seconds});return {data:paths.map(p=>({path:p,signedUrl:'https://synthetic.invalid/'+p})),error:null};}
 })}};
@@ -137,6 +137,8 @@ async function main(){
  assert.equal(cron.status,200);
  assert.equal((await cron.json()).saved,1);
  const upload=calls.find(c=>c.type==='upload');
+ assert.equal(upload.bucket,'eso-management-reports');
+ assert.equal(calls.find(c=>c.type==='download').bucket,upload.bucket);
  assert.equal(upload.path,path);assert.equal(upload.options.upsert,false);
  });
  await record('ESO star writes through the multi-vote RPC','control',async()=>{me.role='management';const result=await load('app/api/reports/star/route.ts').POST(req('POST',{reportId:r.id,starred:true}));assert.equal(result.status,200);const call=calls.find(x=>x.type==='rpc');assert.equal(call.name,'eso_toggle_star_v625');assert.equal(call.args.p_actor,me.id);assert.equal(call.args.p_report,r.id);assert.equal(call.args.p_starred,true);});

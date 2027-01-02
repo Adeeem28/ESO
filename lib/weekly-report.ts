@@ -73,7 +73,8 @@ export async function buildWeekly(site: Site, now: Date) {
     site.name,
   );
 }
-const archive = () => db.storage.from("eso-attachments");
+// Keep reports separate from the image-only attachment bucket.
+const archive = () => db.storage.from("eso-management-reports");
 export async function weeklyDownload(site: Site, now: Date) {
   const { data } = await archive().download(weeklyPath(site, now));
   // Before the first scheduled run or if storage is unavailable, serve a fresh PDF.
