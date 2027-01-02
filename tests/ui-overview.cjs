@@ -318,6 +318,7 @@ const assert = require("node:assert/strict");
     await page.locator(".kpi-modal .modal-head button").click();
     await page.getByRole("tab", { name: "Month" }).click();
     await shot("month", 390);
+    assert.equal(await page.locator(".closure-dial strong").innerText(),"34.1%");
     assert.equal(
       await page.locator(".activity-total strong").textContent(),
       "319",
@@ -331,6 +332,7 @@ const assert = require("node:assert/strict");
     await page.locator(".rates-month button").last().click();
     assert.equal(await metrics.nth(0).locator("td").first().innerText(),"299");
     assert.equal(await page.locator(".rates-mtd").innerText(),"MTD = 299 ÷ 161 = 1.86");
+    assert.equal(await metrics.last().locator("td").first().innerText(),"34.1%");
     await page.getByRole("tab", { name: "FY" }).click();
     assert.equal(await page.locator(".activity-chart button").count(), 12);
     await page.locator(".top-tools button").first().click();

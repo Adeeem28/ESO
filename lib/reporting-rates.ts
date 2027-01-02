@@ -2,6 +2,29 @@ import type { ESOReport } from "@/types";
 import { closurePeriodKeys, localDateKey } from "./fiscal-year";
 
 type Row = Pick<ESOReport, "plantId" | "createdAt" | "completedAt" | "status">;
+export function closureRatio(closed: number, reported: number) {
+  return reported ? closed / reported : null;
+}
+export function formatClosureRate(rate: number | null) {
+  return rate === null ? "—" : Number((rate * 100).toFixed(1)) + "%";
+}
+export function closedDuring(
+  row: Row,
+  plantId: string | undefined,
+  start: string,
+  through: string,
+) {
+  if (
+    !row.completedAt ||
+    row.status === "Rejected" ||
+    (plantId && row.plantId !== plantId)
+  )
+    return false;
+  const date = localDateKey(row.completedAt);
+  return (
+    date >= start && date <= through && localDateKey(row.createdAt) <= through
+  );
+}
 // Count closures by completion date independently of the reported cohort.
 // Use the same active headcount for both rates, including people with zero reports.
 export function reportingRates(
@@ -41,7 +64,7 @@ export function reportingRates(
     periods: periods.map(({ months, ...p }) => ({
       ...p,
       contactRate: headcount > 0 ? p.reported / (headcount * months) : null,
-      closureRate: p.reported ? p.closedOfReported / p.reported : null,
+      closureRate: closureRatio(p.closed, p.reported),
     })),
   };
 }

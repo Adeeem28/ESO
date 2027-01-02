@@ -30,13 +30,21 @@ test("MTD and fiscal YTD distinguish backlog closures and filter plant, dates an
     closed: 3,
     closedOfReported: 1,
     contactRate: 0.5,
-    closureRate: 0.5,
+    closureRate: 1.5,
   });
   assert.equal(year.reported, 3);
   assert.equal(year.closed, 3);
   assert.equal(result.fiscalMonths, 2);
   assert.equal(year.contactRate, 0.375);
-  assert.equal(year.closureRate, 2 / 3);
+  assert.equal(year.closureRate, 1);
+  const [backlogOnly] = reportingRates(
+    [{ ...base, createdAt: "2026-09-19T12:00Z" }],
+    "a",
+    4,
+    now,
+  ).periods;
+  assert.equal(backlogOnly.closed, 1);
+  assert.equal(backlogOnly.closureRate, null);
   const [empty] = reportingRates([], undefined, 0, now).periods;
   assert.equal(empty.contactRate, null);
   assert.equal(empty.closureRate, null);
@@ -94,5 +102,32 @@ test("January rollover keeps December and fiscal totals as of the chosen Sarajev
   assert.equal(jan.periods[0].reported, 1);
   assert.equal(jan.periods[0].closed, 1);
   assert.equal(jan.periods[0].closedOfReported, 0);
+  assert.equal(jan.periods[0].closureRate, 1);
   assert.equal(jan.periods[1].contactRate, 2 / 8);
+});
+
+test("monthly and fiscal rates count all closures, including older reports", () => {
+  const rows = (count: number, createdAt: string, completedAt?: string) =>
+    Array(count).fill({
+      createdAt,
+      completedAt,
+      status: completedAt ? "Completed" : "Open",
+    });
+  const [m, y] = reportingRates(
+    [
+      ...rows(359, "2026-12-01", "2026-12-15"),
+      ...rows(247, "2026-12-01"),
+      ...rows(109, "2026-10-15", "2026-12-05"),
+      ...rows(279, "2026-10-01", "2026-11-07"),
+      ...rows(494, "2026-11-01"),
+      ...rows(28, "2026-09-01", "2026-10-05"),
+    ],
+    undefined,
+    285,
+    new Date("2026-12-31T12:00Z"),
+  ).periods;
+  assert.equal(m.closureRate, 468 / 606);
+  assert.equal(y.closureRate, 775 / 1488);
+  assert.equal(m.closedOfReported, 359);
+  assert.equal(y.closedOfReported, 747);
 });

@@ -37,6 +37,7 @@ const assert = require("node:assert/strict");
       urgency: "Medium",
       description: "Synthetic report " + i,
       status: i < 90 ? "Open" : "Completed",
+      completedAt: i < 90 ? undefined : new Date().toISOString(),
     }));
     let historyReads = 0,
       singleReads = 0,

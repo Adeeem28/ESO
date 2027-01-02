@@ -61,7 +61,6 @@ export default function ReportingRates({
     ["Reported", periods.map((p) => p.reported)],
     ["Contact rate", contactRates],
     ["Closed in period", periods.map((p) => p.closed)],
-    ["Closed of reported", periods.map((p) => p.closedOfReported)],
     [
       "Closure rate",
       periods.map((p) =>
@@ -152,8 +151,8 @@ export default function ReportingRates({
           </>
         )}{" "}
         <span>
-          Closure rate is the share of reports submitted in the period that are
-          closed by the selected date.
+          Closure rate is all closures in the period divided by reports
+          submitted in that period. It can exceed 100%.
         </span>
       </p>
       {fallback && (

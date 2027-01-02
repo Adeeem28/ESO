@@ -149,6 +149,7 @@ export default function ESOApp({ companyCode }: { companyCode?: string } = {}) {
     historyFlight = useRef<Promise<ESOReport[]> | null>(null),
     historyEpoch = useRef(0);
   const needsHistory = [
+    "exports",
     "maintenance",
     "employees",
     "departments",
@@ -875,6 +876,8 @@ export default function ESOApp({ companyCode }: { companyCode?: string } = {}) {
             <Exports
               departments={departments}
               closureRates={tracking?.closureRates}
+              history={history}
+              plantId={currentUser.plantId}
             />
           )}
           {view === "voe-submit" && (

@@ -2,14 +2,18 @@
 import { closurePeriodKeys } from "@/lib/fiscal-year";
 import { useState } from "react";
 import { Database, Download, FileSpreadsheet, FileText } from "lucide-react";
-import type { ClosureRates, Department } from "@/types";
+import type { ClosureRates, Department, ESOReport } from "@/types";
 import { Title } from "./eso-shared";
 import { ClosureRateMini } from "./eso-dashboard";
 
 export function Exports({
   departments,
   closureRates,
+  history,
+  plantId,
 }: {
+  history: ESOReport[] | null;
+  plantId?: string;
   departments: Department[];
   closureRates?: ClosureRates;
 }) {
@@ -31,7 +35,13 @@ export function Exports({
         title="Data & Reports"
         subtitle="Export ESO data for management reports, Excel analysis, Power BI and other systems"
       />
-      {closureRates && <ClosureRateMini rates={closureRates} />}
+      {closureRates && history && (
+        <ClosureRateMini
+          rates={closureRates}
+          history={history}
+          plantId={plantId}
+        />
+      )}
       <div className="panel export-panel">
         <div className="panel-head">
           <h3>Filter Export Data</h3>

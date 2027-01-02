@@ -1,6 +1,12 @@
 "use client";
 import { Building2 as ActionBuilding2 } from "lucide-react";
 import LocalizedDate from "./localized-date";
+import {
+  closedDuring,
+  closureRatio,
+  formatClosureRate,
+  reportingRates,
+} from "@/lib/reporting-rates";
 import ReportingRates from "./reporting-rates";
 import ReportActivity from "./report-activity";
 import { useMemo, useState, useRef, useEffect, FormEvent } from "react";
@@ -273,10 +279,25 @@ export function Dashboard({
           : annualTarget;
   const byStatus = (status: ESOReport["status"]) =>
     periodReports.filter((r) => r.status === status);
-  const completed = byStatus("Completed");
-  const closureRate = periodReports.length
-    ? Math.round((100 * completed.length) / periodReports.length)
-    : 0;
+  const through =
+    dashboardPeriodOffset === 0
+      ? localDateKey(new Date())
+      : shiftDateKey(end, -1);
+  // Weekly status remains scoped to reports submitted that week.
+  const periodClosures =
+    dashboardPeriodMode === "week"
+      ? byStatus("Completed")
+      : (periodHistory ?? []).filter((r) =>
+          closedDuring(r, user.plantId, start, through),
+        );
+  const reportedThroughDate =
+    dashboardPeriodMode === "week"
+      ? periodReports.length
+      : periodReports.filter(
+          (r) =>
+            r.status !== "Rejected" && localDateKey(r.createdAt) <= through,
+        ).length;
+  const closureRate = closureRatio(periodClosures.length, reportedThroughDate);
   const critical = periodReports.filter(
     (r) => r.urgency === "Critical" && r.status !== "Completed",
   );
@@ -389,9 +410,10 @@ export function Dashboard({
               <button
                 className="closure-dial"
                 onClick={() =>
-                  showRows("Completed ESO", (rows) =>
-                    rows.filter((row) => row.status === "Completed"),
-                  )
+                  setKpiView({
+                    title: "Completed ESO",
+                    reports: periodClosures,
+                  })
                 }
               >
                 <svg viewBox="0 0 120 120" aria-hidden="true">
@@ -401,11 +423,11 @@ export function Dashboard({
                     cy="60"
                     r="53"
                     pathLength="100"
-                    strokeDasharray={`${closureRate} 100`}
+                    strokeDasharray={`${Math.min(1, closureRate ?? 0) * 100} 100`}
                     strokeLinecap={closureRate ? "round" : "butt"}
                   />
                 </svg>
-                <strong>{closureRate}%</strong>
+                <strong>{formatClosureRate(closureRate)}</strong>
                 <span>Closure rate</span>
               </button>
               <div className="status-list">
@@ -467,11 +489,7 @@ export function Dashboard({
         <ReportingRates
           key={end}
           rows={periodHistory}
-          asOf={
-            dashboardPeriodOffset === 0
-              ? localDateKey(new Date())
-              : shiftDateKey(end, -1)
-          }
+          asOf={through}
           onMonthChange={(offset) => {
             setDashboardPeriodMode("month");
             setDashboardPeriodOffset(offset);
@@ -654,13 +672,14 @@ export function Dashboard({
           ))}
         </section>
       )}
-      <PlantYearSummary
-        user={user}
-        users={users}
-        reports={reports}
-        tracking={tracking}
-        summary={summary}
-      />
+      {periodHistory && (
+        <PlantYearSummary
+          user={user}
+          users={users}
+          reports={periodHistory}
+          tracking={tracking}
+        />
+      )}
       {tracking && (
         <TrackingInsights
           tracking={tracking}
@@ -1035,18 +1054,44 @@ export function TopEmployeeCard({
   );
 }
 
-export function ClosureRateMini({ rates }: { rates: ClosureRates }) {
+export function ClosureRateMini({
+  rates,
+  history,
+  plantId,
+}: {
+  rates: ClosureRates;
+  history: ESOReport[];
+  plantId?: string;
+}) {
+  const [month, year] = useMemo(
+    () => reportingRates(history, plantId, 0).periods,
+    [history, plantId],
+  );
   const items = [
-    ["week", "This week", rates.week],
-    ["month", "This month", rates.month],
-    ["year", "Fiscal year", rates.year],
+    [
+      "week",
+      "This week",
+      { ...rates.week, closureRate: rates.week.rate / 100 },
+    ],
+    [
+      "month",
+      "This month",
+      { ...month, open: month.reported - month.closedOfReported },
+    ],
+    [
+      "year",
+      "Fiscal year",
+      { ...year, open: year.reported - year.closedOfReported },
+    ],
   ] as const;
   return (
     <div className="closure-rate-mini">
       <div className="closure-rate-mini-head">
         <div>
           <h3>ESO closure rate</h3>
-          <span>Closed from reports created in each period</span>
+          <span>
+            Monthly and fiscal rates include closures of older reports.
+          </span>
         </div>
         <CheckCircle2 size={17} />
       </div>
@@ -1055,10 +1100,14 @@ export function ClosureRateMini({ rates }: { rates: ClosureRates }) {
           <div className={`closure-rate-mini-card ${key}`} key={key}>
             <div>
               <span>{label}</span>
-              <strong>{period.rate}%</strong>
+              <strong>{formatClosureRate(period.closureRate)}</strong>
             </div>
             <div className="closure-rate-mini-bar">
-              <i style={{ width: `${period.rate}%` }} />
+              <i
+                style={{
+                  width: `${Math.min(1, period.closureRate ?? 0) * 100}%`,
+                }}
+              />
             </div>
             <small>
               {period.closed} closed · {period.reported} reported ·{" "}
@@ -1678,7 +1727,6 @@ export function DepartmentPerformance({
 }
 
 export function PlantYearSummary({
-  summary,
   user,
   users,
   reports,
@@ -1688,29 +1736,20 @@ export function PlantYearSummary({
   users: User[];
   reports: ESOReport[];
   tracking: TrackingData | null;
-  summary?: DashboardSummary | null;
 }) {
+  const year = useMemo(
+    () => reportingRates(reports, user.plantId, 0).periods[1],
+    [reports, user.plantId],
+  );
   const scopedUsers = user.plantId
       ? users.filter((u) => u.plantId === user.plantId)
       : users,
-    scopedReports = user.plantId
-      ? reports.filter((r) => r.plantId === user.plantId)
-      : reports,
     activeUsers = scopedUsers.filter((u) => u.active),
-    yearReports = scopedReports.filter((r) => inCurrentFY(r.createdAt)),
     target = annualTargetForEmployees(
       activeUsers.length,
       tracking?.monthlyTargets,
     ),
-    reported = summary?.plantReported ?? yearReports.length,
-    closed =
-      summary?.plantClosed ??
-      yearReports.filter(
-        (r) => r.status === "Completed" || Boolean(r.completedAt),
-      ).length,
-    completionRate = reported
-      ? Math.round((closed / reported) * 100)
-      : tracking?.closureRates?.year.rate || 0,
+    { reported, closed, closedOfReported, closureRate: completionRate } = year,
     targetPct = target
       ? Math.min(100, Math.round((reported / target) * 100))
       : 0;
@@ -1749,13 +1788,15 @@ export function PlantYearSummary({
           <div className="fy-numbers">
             <strong>{closed}</strong>
             <span>/ {reported}</span>
-            <b>{completionRate}%</b>
+            <b>{formatClosureRate(completionRate)}</b>
           </div>
           <div className="fy-track">
-            <i style={{ width: completionRate + "%" }} />
+            <i
+              style={{ width: Math.min(1, completionRate ?? 0) * 100 + "%" }}
+            />
           </div>
           <small>
-            {Math.max(0, reported - closed)} <span>still open</span>
+            {Math.max(0, reported - closedOfReported)} <span>still open</span>
           </small>
         </div>
       </div>
